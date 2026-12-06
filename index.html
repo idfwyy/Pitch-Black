@@ -33,7 +33,6 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-actio
 .pm .tk{position:absolute;left:2px;width:9px;height:1px;background:rgba(239,231,216,.3)}
 .pm .mk{position:absolute;left:0;width:13px;height:2px;background:var(--acc);transition:top .08s}
 .pm .lb{position:absolute;left:18px;white-space:nowrap}
-.pm .hover-band{position:absolute;left:0;top:38%;height:24%;width:13px;background:rgba(239,231,216,.09);border-block:1px solid rgba(239,231,216,.18)}
 .route{width:230px;margin:8px 0 6px auto;position:relative;height:14px}
 .route .ln{position:absolute;left:0;right:0;top:6px;height:1px;background:rgba(239,231,216,.3)}
 .route .nd{position:absolute;top:3px;width:7px;height:7px;border:1px solid var(--ink);border-radius:50%;background:#000;transform:translateX(-50%)}
@@ -577,8 +576,8 @@ async function enableMic(){
     const resource=pendingMic={stream,ctx:null};
     const ctx=resource.ctx=new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();
     if(session!==micSession)return;
-    const an=ctx.createAnalyser();an.fftSize=2048;const gain=ctx.createGain();gain.gain.value=3;ctx.createMediaStreamSource(stream).connect(gain);gain.connect(an);
-    const m=mic={stream,ctx,an,buf:new Float32Array(2048),diff:new Float32Array(1025),fr:new Float32Array(1024),rms:0,history:[],sorted:[],pending:null,pendingSince:0,good:false,low:110,high:880,v:.5,th:0,note:'—',samples:[]};
+    const an=ctx.createAnalyser();an.fftSize=2048;ctx.createMediaStreamSource(stream).connect(an);
+    const m=mic={stream,ctx,an,buf:new Float32Array(2048),fr:new Float32Array(an.frequencyBinCount),diff:new Float32Array(1025),history:[],sorted:[],pending:null,low:110,high:880,v:.5,th:0,note:'—',samples:[]};
     pendingMic=null;
     $('miclevel').hidden=false;$('micst').textContent='Hum your LOWEST note';
     $('modestatus').textContent='Hum your LOWEST note · 2.5 s';toast('Hum your LOWEST note',2500);
@@ -659,32 +658,28 @@ function detectPitch(buf,sr,diff){
   return 0;
 }
 function readMic(){
-  const m=mic,{an,buf,ctx}=m;an.getFloatTimeDomainData(buf);
-  let rms=0;for(let i=0;i<1024;i++)rms+=buf[i]*buf[i];rms=Math.sqrt(rms/1024);m.rms=rms;
-  m.th=Math.max(0,Math.min(1.3,(rms-.006)/.12));m.good=false;
-  if(rms<.006){m.note='—';m.pending=null;return;}
-  const sr=ctx.sampleRate;const f=detectPitch(buf,sr,m.diff);let raw;
+  const m=mic,{an,buf,fr,ctx}=m;an.getFloatTimeDomainData(buf);
+  let rms=0;for(let i=0;i<1024;i++)rms+=buf[i]*buf[i];rms=Math.sqrt(rms/1024);
+  m.th=Math.max(0,Math.min(1.3,(rms-.012)/.14));
+  if(rms<.012){m.note='—';m.history.length=0;m.pending=null;return;}
+  const f=detectPitch(buf,ctx.sampleRate,m.diff);let hz=f;
   if(f){
     if(m.samples)m.samples.push(f);
     const n=Math.round(69+12*Math.log2(f/440));m.note=NOTES[(n%12+12)%12]+Math.floor(n/12-1);
-    raw=Math.log2(f/m.low)/Math.log2(m.high/m.low);
   }else{
-    /* shouting or several voices: no clean pitch, so steer by brightness instead */
-    an.getFloatFrequencyData(m.fr);let num=0,den=0;
-    for(let i=3;i<m.fr.length;i++){const mag=Math.pow(10,m.fr[i]/20);num+=mag*i*sr/an.fftSize;den+=mag;}
-    const c=num/(den+1e-12);raw=(Math.log2(c)-Math.log2(450))/(Math.log2(3200)-Math.log2(450));m.note='Roar';
+    an.getFloatFrequencyData(fr);let num=0,den=0;
+    for(let i=2;i<fr.length;i++){const power=Math.pow(10,fr[i]/10);num+=power*i*ctx.sampleRate/an.fftSize;den+=power;}
+    hz=num/(den||1);m.note='Roar';
   }
-  /* calibrated range maps onto the screen with a little headroom at both ends */
-  const v=Math.max(0,Math.min(1,(raw-.08)/.84));
-  const last=m.history.length?m.history[m.history.length-1]:m.v;
-  if(Math.abs(v-last)>.35){
-    const now=performance.now();
-    if(m.pending===null||Math.abs(v-m.pending)>.1){m.pending=v;m.pendingSince=now;return;}
-    if(now-m.pendingSince<=120)return;
+  if(hz<=0)return;
+  const v=Math.max(0,Math.min(1,Math.log2(hz/m.low)/Math.log2(m.high/m.low)));
+  const last=m.history[m.history.length-1];
+  if(last!==undefined&&Math.abs(v-last)>.4){
+    if(m.pending===null||Math.abs(v-m.pending)>.15){m.pending=v;return;}
   }
-  m.good=true;m.pending=null;if(m.history.length===7)m.history.shift();m.history.push(v);
+  m.pending=null;if(m.history.length===5)m.history.shift();m.history.push(v);
   m.sorted.length=m.history.length;for(let i=0;i<m.history.length;i++)m.sorted[i]=m.history[i];
-  m.v+=(median(m.sorted)-m.v)*.18;
+  m.v+=(median(m.sorted)-m.v)*.35;
 }
 
 
@@ -766,7 +761,7 @@ let toastT=0;function toast(t,ms=2200){const el=$('toast');el.textContent=t;el.s
 let shake=0,flash=0;
 
 /* ---------- game state ---------- */
-const st={heat:0,turbo:0,turboCd:0,turboReq:false,boostUntil:0,pitchBoostAt:null,loudBoostAt:null,critical:false,lastHit:-9,cineShown:-1,phase:'pad',speed:0,phi:Math.PI/2,alt:0,travel:0,hull:100,y:0,ty:0,vy:0,thrust:0,spawn:1.5,nextId:1,launchedAt:0,armed:false};
+const st={heat:0,turbo:0,turboCd:0,turboReq:false,boostUntil:0,pitchBoostAt:null,orbitAt:null,critical:false,lastHit:-9,cineShown:-1,phase:'pad',speed:0,phi:Math.PI/2,alt:0,travel:0,hull:100,y:0,ty:0,thrust:0,spawn:1.5,nextId:1,launchedAt:0,armed:false};
 const vel=new THREE.Vector3(),tmp=new THREE.Vector3(),tmp2=new THREE.Vector3();
 const segA=new THREE.Vector3(),segB=new THREE.Vector3();
 
@@ -820,7 +815,7 @@ function frame(){
 
   /* input → thrust, steering, turbo */
   let thrust=0,steer=null;
-  if(mic){readMic();thrust=st.phase==='pad'&&(!st.armed||(loudLaunch&&mic.th<.45))?0:mic.th;}
+  if(mic){readMic();thrust=st.phase==='pad'&&(!st.armed||(loudLaunch&&mic.th<.45))?0:mic.th;if(thrust>0)steer=mic.v;}
   if(vision){readVision();vision.turbo-=dt;vision.go-=dt;if(vision.present){if(vision.lift||vision.go>0)thrust=Math.max(thrust,1);if(st.phase==='cruise')steer=vision.v;}
     if(vision.turbo>1.9&&st.turboCd<=0)st.turboReq=true;}
   if((playMode==='keyboard'||st.phase!=='pad')&&(keys.Space||ptr))thrust=Math.max(thrust,1);
@@ -831,39 +826,29 @@ function frame(){
   st.turbo=Math.max(0,st.turbo-dt);const turbo=st.turbo>0;
   let boost=false;
   if(st.phase==='cruise'&&playMode==='voice'&&mic){
-    const now=performance.now(),high=mic.good&&mic.th>0&&mic.v>=.88,loud=mic.th>1;
+    const now=performance.now(),high=mic.th>0&&mic.v>=.93&&st.orbitAt!==null&&now-st.orbitAt>=3000;
     st.pitchBoostAt=high?(st.pitchBoostAt??now):null;
-    st.loudBoostAt=loud?(st.loudBoostAt??now):null;
-    if((st.pitchBoostAt!==null&&now-st.pitchBoostAt>=400)||(st.loudBoostAt!==null&&now-st.loudBoostAt>=400)){
+    if(st.pitchBoostAt!==null&&now-st.pitchBoostAt>=600){
       if(!st.boostUntil)toast('Boost');
       st.boostUntil=now+1000;
     }else if(now>=st.boostUntil)st.boostUntil=0;
     boost=st.boostUntil>0;
-  }else{st.pitchBoostAt=st.loudBoostAt=null;st.boostUntil=0;}
+  }else{st.pitchBoostAt=null;st.boostUntil=0;}
   const powered=thrust>0,fast=turbo||boost;
   if(fast)thrust=Math.max(thrust,1);
   if(st.critical)thrust*=(Math.sin(t*23)>-.2?.6:.15);
   st.thrust+=(thrust-st.thrust)*Math.min(1,dt*6);
   const [hw,hh]=viewHalf();const lim=hh*.72;
   const keySteer=keys.ArrowUp||keys.KeyW||keys.ArrowDown||keys.KeyS;
-  const voiceRate=playMode==='voice'&&steer===null&&!keySteer&&!ptr;
   if(st.phase==='cruise'){
-    if(voiceRate){
-      if(st.vTarget===undefined){st.vTarget=st.y;st.ty=st.y;st.sv=0;}
-      if(mic&&mic.th>0){
-        st.quietT=0;const want=(mic.v*2-1)*lim;
-        if(Math.abs(want-st.vTarget)>lim*.08)st.vTarget=want;else st.vTarget+=(want-st.vTarget)*Math.min(1,dt*1.5);
-      }else{st.quietT=(st.quietT||0)+dt;if(st.quietT>.6)st.vTarget-=2*dt;}
-      st.vTarget=THREE.MathUtils.clamp(st.vTarget,-lim,lim);
-      st.sv+=(16*(st.vTarget-st.ty)-8*st.sv)*dt;st.sv=THREE.MathUtils.clamp(st.sv,-24,24);
-      st.ty=THREE.MathUtils.clamp(st.ty+st.sv*dt,-lim,lim);
-    }else{
-      if(steer!==null)st.ty=(steer*2-1)*lim;
-      if(keys.ArrowUp||keys.KeyW)st.ty+=26*dt;if(keys.ArrowDown||keys.KeyS)st.ty-=26*dt;
-      if(ptr)st.ty=(.5-ptr.y/innerHeight)*2*lim;
-      if(st.thrust<.05&&!keySteer&&!ptr&&steer===null)st.ty-=2.5*dt;
-      st.ty=THREE.MathUtils.clamp(st.ty,-lim,lim);
+    if(steer!==null&&(!keySteer||(vision&&vision.present))){
+      const target=(steer*2-1)*lim;
+      if((vision&&vision.present)||Math.abs(target-st.ty)>.06*lim)st.ty=target;
     }
+    if(keys.ArrowUp||keys.KeyW)st.ty+=26*dt;if(keys.ArrowDown||keys.KeyS)st.ty-=26*dt;
+    if(ptr)st.ty=(.5-ptr.y/innerHeight)*2*lim;
+    if(st.thrust<.05&&!keySteer&&!ptr&&steer===null)st.ty-=2.5*dt;
+    st.ty=THREE.MathUtils.clamp(st.ty,-lim,lim);
   }
 
   /* flight */
@@ -871,7 +856,7 @@ function frame(){
     if(st.thrust>.05){if(st.phase==='pad'){st.phase='launch';title.uniforms.uX.value=.001;}st.speed+=(st.thrust*9-st.speed*.22)*dt;}
     else st.speed=Math.max(0,st.speed-5*dt);
     st.phi=Math.PI/2*(1-THREE.MathUtils.smoothstep(st.alt,3,30));
-    if(st.alt>=30){st.phase='cruise';st.speed=Math.max(14,st.speed);toast('Orbit reached · 420 km');}
+    if(st.alt>=30){st.phase='cruise';st.speed=Math.min(40,Math.max(14,st.speed));st.orbitAt=performance.now();toast('Orbit reached · 420 km');}
   }else{
     const target=boost?70:turbo?62:powered?40:14;
     st.speed=Math.max(14,st.speed+(target-st.speed)*Math.min(1,dt*(target>st.speed?(fast?2:.8):.35)));
@@ -919,9 +904,7 @@ function frame(){
   }
 
   /* rocket pose */
-  const prevY=st.y;
-  if(voiceRate&&st.phase==='cruise')st.y=st.ty;else st.y+=(st.ty-st.y)*Math.min(1,dt*4);
-  const vy=(st.y-prevY)/Math.max(dt,1e-4);st.vy=vy;
+  const prevY=st.y;st.y+=(st.ty-st.y)*Math.min(1,dt*4);const vy=(st.y-prevY)/Math.max(dt,1e-4);
   rocket.position.set(0,st.y,0);
   rocket.rotation.z=(st.phi-Math.PI/2)+(st.phase==='cruise'?THREE.MathUtils.clamp(vy*.025,-.35,.35):0);
   rocketInner.rotation.y=.55+Math.sin(t*.22)*.35;

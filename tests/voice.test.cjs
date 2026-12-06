@@ -65,6 +65,7 @@ globalThis.__api = {
   median, detectPitch, readMic, enableMic, startListening, stopListening, countdown, engineFlame,
   get mic(){return mic;},
   setMic(v){mic=v;},
+  holdVoice(v,th){mic.v=v;mic.th=th;readMic=()=>{};},
   get pendingMic(){return pendingMic;},
   get micSession(){return micSession;},
   beginGame, cancelCountdown,
@@ -176,9 +177,9 @@ function makeHarness(options = {}) {
   const st = Object.assign({
     heat: 0, turbo: 0, turboCd: 0, turboReq: false, critical: false,
     lastHit: -9, cineShown: -1, phase: 'pad', speed: 0,
-    phi: Math.PI / 2, alt: 0, travel: 0, hull: 100, y: 0, ty: 0, vy: 0,
+    phi: Math.PI / 2, alt: 0, travel: 0, hull: 100, y: 0, ty: 0,
     thrust: 0, spawn: 1.5, nextId: 1, launchedAt: 0, armed: false,
-    boostUntil: 0, pitchBoostAt: null, loudBoostAt: null,
+    boostUntil: 0, pitchBoostAt: null, orbitAt: null,
   }, options.st || {});
 
   const toasts = [];
@@ -202,6 +203,7 @@ function makeHarness(options = {}) {
 
   const sampleRate = options.sampleRate || 44100;
   const signal = {};
+  const spectrum = [];
 
   function fillTime(out) {
     const amp = signal.amp || 0;
@@ -232,6 +234,10 @@ function makeHarness(options = {}) {
     }
   }
 
+  function fillSpectrum(out) {
+    out.fill(-Infinity);
+    for (const point of spectrum) out[point.bin] = point.db;
+  }
 
   const audioInstances = [];
   class FakeAudioContext {
@@ -251,6 +257,7 @@ function makeHarness(options = {}) {
         fftSize: 2048,
         frequencyBinCount: 1024,
         getFloatTimeDomainData(out) { fillTime(out); },
+        getFloatFrequencyData(out) { fillSpectrum(out); },
       };
     }
     createMediaStreamSource() {
@@ -333,21 +340,22 @@ function makeHarness(options = {}) {
     for (const key of Object.keys(signal)) delete signal[key];
     Object.assign(signal, next);
   };
+  api.setSpectrum = points => { spectrum.length = 0;spectrum.push(...points); };
   api.makeMic = (micOptions = {}) => {
     const analyser = {
       fftSize: 2048,
       frequencyBinCount: 1024,
       getFloatTimeDomainData(out) { fillTime(out); },
+      getFloatFrequencyData(out) { fillSpectrum(out); },
     };
     const mic = {
       an: analyser,
       buf: new Float32Array(2048),
+      fr: new Float32Array(1024),
       diff: new Float32Array(1025),
       history: (micOptions.history || []).slice(),
       sorted: [],
       pending: null,
-      pendingSince: 0,
-      good: false,
       low: micOptions.low === undefined ? 110 : micOptions.low,
       high: micOptions.high === undefined ? 880 : micOptions.high,
       v: micOptions.v === undefined ? 0.5 : micOptions.v,
@@ -531,48 +539,40 @@ test('log steering maps 110/220/440/880 Hz to 0/1/3/2/3/1', () => {
   }
 });
 
-test('seven accepted pitches feed median steering with gentle easing', () => {
+test('five accepted pitches feed the original median and fast easing', () => {
   const h = makeHarness();
   const mic = h.makeMic();
-  const targets = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8];
+  const targets = [0.2, 0.3, 0.4, 0.5, 0.6];
   let expected = 0.5;
   const window = [];
   for (const target of targets) {
     h.setSignal({ freq: hzForLogPosition(target), amp: 0.1 });
     h.readMic();
     window.push(mic.history[mic.history.length - 1]);
-    expected += (medianOf(window) - expected) * 0.15;
+    expected += (medianOf(window) - expected) * 0.35;
   }
-  assert.equal(mic.history.length, 7);
-  near(medianOf(mic.history), 0.5, 0.002);
+  assert.equal(mic.history.length, 5);
+  near(medianOf(mic.history), 0.4, 0.002);
   near(mic.v, expected, 1e-6);
-  h.setSignal({ freq: hzForLogPosition(0.6), amp: 0.1 });
-  h.readMic();
-  near(mic.v, expected + (0.6 - expected) * 0.15, 0.001, 'rolling median');
+  h.setSignal({ freq: hzForLogPosition(0.5), amp: 0.1 });h.readMic();
+  near(mic.v, expected + (0.5 - expected) * 0.35, 0.001, 'rolling median');
 });
 
-test('large pitch jumps require more than 150 ms of clear, consistent input', async () => {
+test('a jump over 40% is rejected once, then accepted immediately if repeated', () => {
   const h = makeHarness();
   const mic = h.makeMic({ history: [0.2], v: 0.2 });
   h.setSignal({ freq: hzForLogPosition(0.9), amp: 0.1 });
   h.readMic();
   near(mic.v, 0.2, 1e-6);
-  await h.clock.advance(150);
   h.readMic();
-  near(mic.v, 0.2, 1e-6, '150 ms is not yet a sustained jump');
-  await h.clock.advance(1);
-  h.readMic();
-  assert.equal(mic.good, true);
-  assert.ok(mic.v > 0.2 && mic.v < 0.3, 'confirmed jump eases rather than snaps');
+  near(mic.v, 0.2 + (0.55 - 0.2) * 0.35, 0.001, 'no timed confirmation delay');
 });
 
-test('low clarity holds the last good pitch without accepting noise', () => {
+test('missing both pitch and spectral energy holds the last value', () => {
   const h = makeHarness();
   const mic = h.makeMic({ history: [0.3, 0.4, 0.5], v: 0.4 });
-  h.setSignal({ noise: true, amp: 0.3 });
-  h.readMic();
+  h.setSignal({ noise: true, amp: 0.3 });h.readMic();
   assert.equal(mic.note, 'Roar');
-  assert.equal(mic.good, false);
   assert.ok(mic.th > 0.5);
   assert.equal(mic.v, 0.4);
   assert.deepEqual(mic.history, [0.3, 0.4, 0.5]);
@@ -1155,86 +1155,80 @@ test('voice silence eases into downward drift and never stalls cruise', () => {
   const result = h.step(0.05, 1);
   assert.equal(result.thrust, 0);
   assert.ok(h.st.speed < 50 && h.st.speed >= 14);
-  near(h.st.vy, -1.2, 1e-6, 'downward acceleration is limited');
-  near(h.st.y, 1.94, 1e-6, 'no sudden drop');
-  h.step(0.05, 1);h.step(0.05, 1);
-  near(h.st.vy, -2.5, 1e-6, 'slow drift speed');
+  near(h.st.ty, 1.875, 1e-6, 'silence drifts the target down');
+  near(h.st.y, 1.975, 1e-6, 'rocket keeps the original dt*4 easing');
+  h.step(0.05, 1);
+  near(h.st.y, 1.93, 1e-6, 'no sudden drop');
   const pad = makeHarness();
   pad.clickKeyBtn();pad.st.speed = 4;
   pad.step(0.1, 1);
   near(pad.st.speed, 3.5, 1e-9, 'pre-orbit coast remains unchanged');
 });
 
-test('several noisy voices keep steering stable while retaining loudness', () => {
+test('shouting and mixed voices steer via the calibrated spectral centroid', () => {
   const h = makeHarness();
   const mic = h.makeMic({ v: 0.6 });
   h.setSignal({
     amp: 0.15, noise: true,
     partials: [{ f: 131, a: 1 }, { f: 239, a: 1 }, { f: 421, a: 1 }],
   });
-  h.readMic();
+  const spectrum = [{ bin: 6, db: -20 }, { bin: 11, db: -22 }, { bin: 20, db: -25 }];
+  h.setSpectrum(spectrum);h.readMic();
+  const power = point => 10 ** (point.db / 10);
+  const centroid = spectrum.reduce((sum, point) => sum + point.bin * 44100 / 2048 * power(point), 0) /
+    spectrum.reduce((sum, point) => sum + power(point), 0);
+  const target = Math.log2(centroid / 110) / Math.log2(880 / 110);
   assert.equal(mic.note, 'Roar');
   assert.ok(mic.th > 0.5);
-  assert.equal(mic.v, 0.6);
-  assert.equal(mic.good, false);
+  near(mic.v, 0.6 + (target - 0.6) * 0.35, 0.002);
 });
 
 function voiceCruise(v = 0.5, amp = 0.1) {
   const h = makeHarness({ halfHeight: 1000 });
   h.setPlayMode('voice');h.setStarted(true);
-  Object.assign(h.st, { armed: true, phase: 'cruise', speed: 40 });
-  h.makeMic({ v, history: Array(7).fill(v) });
+  Object.assign(h.st, { armed: true, phase: 'cruise', speed: 40, orbitAt: -3000 });
+  h.makeMic({ v, history: Array(5).fill(v) });
   h.setSignal({ freq: hzForLogPosition(v), amp });
   return h;
 }
 
-test('comfortable pitch and the full hover band hold the current height', () => {
-  for (const v of [0.381, 0.4, 0.5, 0.6, 0.619]) {
-    const h = voiceCruise(v, 0.02);
-    h.st.y = h.st.ty = 3;
-    for (let i = 0; i < 30; i++) h.step(1 / 60, 1);
-    assert.equal(h.st.y, 3, `hover at ${v}`);
-    assert.equal(h.st.vy, 0);
-  }
-});
-
-test('pitch controls climb/descent rate, not absolute position; acceleration is capped', () => {
-  for (const [v, target] of [[0, -14], [0.25, -14 * 0.13 / 0.38], [0.75, 14 * 0.13 / 0.38], [1, 14]]) {
+test('voice immediately chooses an absolute height target and eases the rocket at dt*4', () => {
+  const lim = 1000 * 0.72;
+  for (const v of [0, 0.25, 0.5, 0.75, 1]) {
     const h = voiceCruise(v);
-    for (let i = 0; i < 20; i++) {
-      const previous = h.st.vy;
-      h.step(0.05, 1);
-      assert.ok(Math.abs(h.st.vy - previous) <= 1.20001, '24 units/s² acceleration limit');
-      assert.ok(Math.abs(h.st.vy) <= 14.001);
-    }
-    near(h.st.vy, target, 0.005, `pitch ${v} rate`);
-    assert.ok(Math.sign(h.st.y) === Math.sign(target));
+    const target = (v * 2 - 1) * lim;
+    h.step(0.05, 1);
+    near(h.st.ty, target, 1e-6, `pitch ${v} position target`);
+    near(h.st.y, target * 0.2, 1e-6, 'first frame moves without a spring or delay');
+    h.step(0.05, 1);
+    near(h.st.y, target * 0.36, 1e-6, 'only the original easing remains');
   }
 });
 
-test('returning to a comfortable note brakes smoothly and then hovers', () => {
-  const h = voiceCruise();
-  h.st.vy = 10;
-  h.step(0.05, 1);
-  near(h.st.vy, 8.8, 1e-6);
-  for (let i = 0; i < 12; i++) h.step(0.05, 1);
-  near(h.st.vy, 0, 1e-6);
-  const height = h.st.y;
-  for (let i = 0; i < 20; i++) h.step(0.05, 1);
-  near(h.st.y, height, 1e-6);
+test('3% full-range hysteresis ignores small target changes but accepts real moves instantly', () => {
+  const lim = 1000 * 0.72;
+  for (const fraction of [-0.06, -0.04, 0.04, 0.06]) {
+    const h = voiceCruise();
+    h.st.y = h.st.ty = fraction * lim;
+    h.step(0.05, 1);
+    near(h.st.ty, fraction * lim, 1e-6, 'changes at or below the threshold stay put');
+    near(h.st.y, fraction * lim, 1e-6);
+  }
+  for (const fraction of [-0.0601, 0.0601]) {
+    const h = voiceCruise();
+    h.st.y = h.st.ty = fraction * lim;
+    h.step(0.05, 1);
+    assert.equal(h.st.ty, 0, 'larger moves update the target in the same frame');
+    near(h.st.y, fraction * lim * 0.8, 1e-6);
+  }
 });
 
-test('a low-clarity interruption restarts the pitch-jump confirmation window', async () => {
-  const h = voiceCruise(0.2);
-  h.setSignal({ freq: hzForLogPosition(0.9), amp: 0.1 });h.readMic();
-  await h.clock.advance(100);
-  h.setSignal({ noise: true, amp: 0.1 });h.readMic();
-  await h.clock.advance(100);
-  h.setSignal({ freq: hzForLogPosition(0.9), amp: 0.1 });h.readMic();
-  await h.clock.advance(150);h.readMic();
-  assert.equal(h.mic.v, 0.2);
-  await h.clock.advance(1);h.readMic();
-  assert.equal(h.mic.good, true);
+test('target hysteresis follows the current height, not a center hover deadzone', () => {
+  const h = voiceCruise(0.6);
+  const lim = 1000 * 0.72;
+  h.st.y = h.st.ty = 0;
+  h.step(0.05, 1);
+  near(h.st.ty, 0.2 * lim, 1e-6, 'a note within the former hover band still moves');
 });
 
 test('cruise speed is 40 for quiet or loud voice, Space, and pointer thrust', () => {
@@ -1275,55 +1269,77 @@ test('unpowered orbit eases toward 14 and can never go below it', () => {
   assert.equal(h.st.speed, 14);
 });
 
-for (const trigger of ['high pitch', 'shouting']) {
-  test(`${trigger} needs 400 ms, boosts to 70 while held, then has a one-second tail`, async () => {
-    const h = voiceCruise(trigger === 'high pitch' ? 0.95 : 0.5);
-    if (trigger === 'shouting') h.setSignal({ noise: true, amp: 0.5 });
-    assert.equal(h.step(0.05, 1).boost, false);
-    await h.clock.advance(399);
-    assert.equal(h.step(0.05, 1).boost, false);
-    await h.clock.advance(1);
-    let result = h.step(0.05, 1);
-    assert.equal(result.boost, true);
-    assert.equal(result.fast, true);
-    assert.equal(result.turbo, false, 'boost does not grant asteroid-smashing turbo');
-    h.st.speed = 70;h.step(0.05, 1);
-    assert.equal(h.st.speed, 70);
-    for (let i = 0; i < 10; i++) {
-      await h.clock.advance(100);
-      assert.equal(h.step(0.05, 1).boost, true);
-    }
-    assert.equal(h.toasts.filter(entry => entry.text === 'Boost').length, 1);
-    h.setSignal(makeSilence());
-    await h.clock.advance(999);
-    result = h.step(0.05, 1);
-    assert.equal(result.boost, true);
-    await h.clock.advance(1);
-    assert.equal(h.step(0.05, 1).boost, false);
-    assert.ok(h.st.speed < 70 && h.st.speed >= 14);
-  });
-}
-
-test('alternating short pitch and loudness bursts cannot combine their dwell times', async () => {
-  const h = voiceCruise(0.95);
-  h.step(0.05, 1);
-  await h.clock.advance(200);
-  h.setSignal({ noise: true, amp: 0.5 });h.step(0.05, 1);
-  await h.clock.advance(200);
+test('pitch boost needs 600 ms at 0.93 or above and retains the existing one-second tail', async () => {
+  const h = voiceCruise(0.93);
+  h.holdVoice(0.93, 0.4);
   assert.equal(h.step(0.05, 1).boost, false);
-  await h.clock.advance(200);
+  await h.clock.advance(599);
+  assert.equal(h.step(0.05, 1).boost, false);
+  await h.clock.advance(1);
+  let result = h.step(0.05, 1);
+  assert.equal(result.boost, true);
+  assert.equal(result.fast, true);
+  assert.equal(result.turbo, false);
+  h.st.speed = 70;h.step(0.05, 1);
+  assert.equal(h.st.speed, 70);
+  for (let i = 0; i < 10; i++) {
+    await h.clock.advance(100);assert.equal(h.step(0.05, 1).boost, true);
+  }
+  assert.equal(h.toasts.filter(entry => entry.text === 'Boost').length, 1);
+  h.holdVoice(0.93, 0);
+  await h.clock.advance(999);
+  result = h.step(0.05, 1);
+  assert.equal(result.boost, true);
+  await h.clock.advance(1);
+  assert.equal(h.step(0.05, 1).boost, false);
+  assert.ok(h.st.speed < 70 && h.st.speed >= 14);
+});
+
+test('orbit entry caps speed at 40 and suppresses pitch boost for three seconds', async () => {
+  const h = voiceCruise(0.95);
+  h.holdVoice(0.95, 0.5);
+  Object.assign(h.st, { phase: 'launch', alt: 30, speed: 120, orbitAt: null });
+  h.step(0.05, 1);
+  assert.equal(h.st.phase, 'cruise');
+  assert.equal(h.st.speed, 40);
+  assert.equal(h.step(0.05, 1).boost, false);
+  await h.clock.advance(2999);
+  assert.equal(h.step(0.05, 1).boost, false);
+  await h.clock.advance(1);
+  assert.equal(h.step(0.05, 1).boost, false, 'grace-period pitch does not pre-charge boost');
+  await h.clock.advance(599);
+  assert.equal(h.step(0.05, 1).boost, false);
+  await h.clock.advance(1);
   assert.equal(h.step(0.05, 1).boost, true);
 });
 
-test('pitch below the top 12% cannot trigger boost, and silence interrupts shouting', async () => {
-  const h = voiceCruise(0.87);
-  h.step(0.05, 1);await h.clock.advance(500);
-  assert.equal(h.step(0.05, 1).boost, false);
-  h.setSignal({ noise: true, amp: 0.5 });h.step(0.05, 1);
-  await h.clock.advance(200);h.setSignal(makeSilence());h.step(0.05, 1);
-  await h.clock.advance(200);h.setSignal({ noise: true, amp: 0.5 });h.step(0.05, 1);
-  await h.clock.advance(399);
-  assert.equal(h.step(0.05, 1).boost, false);
+test('loudness alone cannot boost even well after reaching orbit', async () => {
+  const h = voiceCruise();
+  h.setSignal({ noise: true, amp: 0.5 });
+  h.setSpectrum([{ bin: 20, db: -20 }]);
+  for (let i = 0; i < 10; i++) {
+    await h.clock.advance(200);
+    assert.equal(h.step(0.05, 1).boost, false);
+    assert.ok(h.mic.th > 1);
+    assert.ok(h.mic.v < 0.93);
+  }
+  assert.equal(h.toasts.filter(entry => entry.text === 'Boost').length, 0);
+});
+
+test('dropping below 0.93 or going silent resets the pitch-boost hold', async () => {
+  for (const [v, th] of [[0.9299, 1.3], [0.95, 0]]) {
+    const h = voiceCruise(0.95);
+    h.holdVoice(0.95, 0.5);h.step(0.05, 1);
+    await h.clock.advance(500);
+    h.holdVoice(v, th);assert.equal(h.step(0.05, 1).boost, false);
+    await h.clock.advance(200);
+    assert.equal(h.step(0.05, 1).boost, false);
+    h.holdVoice(0.95, 0.5);h.step(0.05, 1);
+    await h.clock.advance(599);
+    assert.equal(h.step(0.05, 1).boost, false);
+    await h.clock.advance(1);
+    assert.equal(h.step(0.05, 1).boost, true);
+  }
 });
 
 test('keyboard and voice keep idle flames; Space and canvas presses burn at full thrust', () => {
@@ -1355,13 +1371,11 @@ test('cancelled or lost canvas pointers stop thrust instead of sticking', () => 
   }
 });
 
-test('releasing a fast pointer drag hands off to bounded voice velocity', () => {
-  const h = voiceCruise();
-  h.setPtr({ y: 0 });h.step(0.05, 1);
-  assert.ok(h.st.vy > 14, 'position steering can move faster than voice steering');
-  h.setPtr(null);
-  const previousHeight = h.st.y;
-  h.step(0.05, 1);
-  assert.ok(h.st.vy <= 14 && h.st.vy >= -14);
-  assert.ok(Math.abs(h.st.y - previousHeight) <= 14 * 0.05);
+test('held keyboard steering still overrides the microphone without target resets', () => {
+  for (const [key, direction] of [['ArrowUp', 1], ['KeyW', 1], ['ArrowDown', -1], ['KeyS', -1]]) {
+    const h = voiceCruise();
+    h.dispatchKey(key);
+    for (let i = 0; i < 40; i++) h.step(0.05, 1);
+    near(h.st.ty, direction * 26 * 0.05 * 40, 1e-6, key);
+  }
 });
