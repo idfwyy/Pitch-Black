@@ -79,7 +79,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 <div id="trk"></div>
 <div id="flash"></div><div id="heatv"></div><div class="lb2" id="lbt"></div><div class="lb2" id="lbb"></div><div id="cine"></div>
 <div id="toast"></div>
-<div id="start"><div class="dim">Hold space or scream to launch</div><div class="row"><button class="btn" id="micbtn">Enable mic</button><button class="btn" id="cambtn">Enable camera</button><button class="btn" id="keybtn">Play with keyboard</button></div></div>
+<div id="start"><div class="dim">Enable mic, then say START</div><div class="row"><button class="btn" id="micbtn">Enable mic</button><button class="btn" id="cambtn">Enable camera</button><button class="btn" id="keybtn">Play with keyboard</button></div></div>
 <canvas id="c"></canvas>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
@@ -550,8 +550,30 @@ async function enableMic(){
     const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
     const ctx=new (window.AudioContext||window.webkitAudioContext)();const an=ctx.createAnalyser();an.fftSize=2048;ctx.createMediaStreamSource(s).connect(an);
     mic={ctx,an,buf:new Float32Array(2048),fr:new Float32Array(an.frequencyBinCount),v:.5,th:0,note:'—'};
-    $('micst').textContent='Mic on · scream, sing or hum';toast('Mic on · make some noise');beginGame();
+    $('micst').textContent='Mic on · scream, sing or hum';toast('Mic on · make some noise');beginGame();startListening();
   }catch(e){toast('Mic blocked here · works once hosted on Santai',3200);$('micst').textContent='Mic unavailable · keyboard mode';beginGame();}
+}
+/* ---------- voice start ---------- */
+// Speech recognition hears the spoken START; loudness alone can't launch until st.armed
+let recog=null,counting=false,holdT=0;
+function startListening(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){st.armed=true;toast('Voice commands not supported here · scream to launch',3200);return;}
+  const r=new SR();recog=r;r.continuous=true;r.interimResults=true;r.lang='en-US';
+  r.onresult=e=>{
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      if(/\b(start|launch|go)\b/i.test(e.results[i][0].transcript)){stopListening();countdown();return;}
+    }
+  };
+  // Browsers end recognition after silence, so keep it running until launch
+  r.onend=()=>{if(recog===r)r.start();};
+  r.start();
+}
+function stopListening(){const r=recog;recog=null;if(r)r.stop();}
+function countdown(){
+  if(counting)return;counting=true;
+  toast('3');setTimeout(()=>toast('2'),1000);setTimeout(()=>toast('1'),2000);
+  setTimeout(()=>{toast('Ignition');st.armed=true;holdT=2;},3000);
 }
 function readMic(){
   const {an,buf,fr,ctx}=mic;an.getFloatTimeDomainData(buf);
@@ -629,7 +651,7 @@ let toastT=0;function toast(t,ms=2200){const el=$('toast');el.textContent=t;el.s
 let shake=0,flash=0;
 
 /* ---------- game state ---------- */
-const st={heat:0,turbo:0,turboCd:0,turboReq:false,critical:false,lastHit:-9,cineShown:-1,phase:'pad',speed:0,phi:Math.PI/2,alt:0,travel:0,hull:100,y:0,ty:0,thrust:0,spawn:1.5,nextId:1,launchedAt:0};
+const st={heat:0,turbo:0,turboCd:0,turboReq:false,critical:false,lastHit:-9,cineShown:-1,phase:'pad',speed:0,phi:Math.PI/2,alt:0,travel:0,hull:100,y:0,ty:0,thrust:0,spawn:1.5,nextId:1,launchedAt:0,armed:false};
 const vel=new THREE.Vector3(),tmp=new THREE.Vector3(),tmp2=new THREE.Vector3();
 const segA=new THREE.Vector3(),segB=new THREE.Vector3();
 
@@ -683,10 +705,11 @@ function frame(){
 
   /* input → thrust, steering, turbo */
   let thrust=0,steer=null;
-  if(mic){readMic();thrust=mic.th;if(thrust>.05)steer=mic.v;}
+  if(mic){readMic();thrust=st.phase==='pad'&&!st.armed?0:mic.th;if(thrust>.05)steer=mic.v;}
   if(vision){readVision();vision.turbo-=dt;vision.go-=dt;if(vision.present){if(vision.lift||vision.go>0)thrust=Math.max(thrust,1);if(st.phase==='cruise')steer=vision.v;}
     if(vision.turbo>1.9&&st.turboCd<=0)st.turboReq=true;}
-  if(keys.Space||ptr)thrust=Math.max(thrust,1);
+  if(keys.Space||ptr){thrust=Math.max(thrust,1);st.armed=true;}
+  if(holdT>0){holdT-=dt;thrust=Math.max(thrust,1);}
   if(!started)thrust=0;
   st.turboCd-=dt;
   if(st.turboReq){st.turboReq=false;if(st.phase==='cruise'&&st.turboCd<=0){st.turbo=3;st.turboCd=7;toast('Turbo',1200);}}
@@ -705,7 +728,7 @@ function frame(){
 
   /* flight */
   if(st.phase!=='cruise'){
-    if(st.thrust>.05){if(st.phase==='pad'){st.phase='launch';title.uniforms.uX.value=.001;}st.speed+=(st.thrust*9-st.speed*.22)*dt;}
+    if(st.thrust>.05){if(st.phase==='pad'){st.phase='launch';title.uniforms.uX.value=.001;stopListening();}st.speed+=(st.thrust*9-st.speed*.22)*dt;}
     else st.speed=Math.max(0,st.speed-5*dt);
     st.phi=Math.PI/2*(1-THREE.MathUtils.smoothstep(st.alt,3,30));
     if(st.alt>=30){st.phase='cruise';toast('Orbit reached · 420 km');}
