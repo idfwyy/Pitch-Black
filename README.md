@@ -12,14 +12,15 @@ Use HTTPS or localhost for microphone and camera access, and grant the browser p
 
 | Input | Action |
 | --- | --- |
-| Scream, sing, or hum | Enable the mic, then use loudness for thrust and pitch to steer up or down. |
-| Hands / body | Enable the camera. Raise both hands for thrust; hand height steers during cruise. Sway for thrust, or alternate your hands up and down in a “6-7” gesture for turbo. |
-| Space + Up / Down arrows | Hold Space to launch and thrust; use Up / Down to steer during cruise. W / S also steer. |
+| Voice | Choose Voice, hum your lowest and highest notes for 2.5 seconds each, then say START, LAUNCH, or GO. After the 3-2-1 countdown, loudness controls thrust and pitch steers up or down. Silence slows the rocket and lets it drift down. |
+| Mouse + keyboard | Choose this mode to play without microphone access. Hold Space or the mouse button for thrust; use Up / Down, W / S, or vertical mouse dragging to steer during cruise. |
 | T | Activate turbo during cruise when ready. |
 | R | Repair the rocket and restore its hull. |
-| M | Enable the microphone. |
+| Hands / body (optional) | The camera button is hidden for now. C still enables existing body tracking: raised hands provide thrust, hand height steers, and alternating hands triggers turbo. |
 | C | Enable the camera. |
 | Q | Switch rendering quality. |
 | Pointer / touch | Hold on the game canvas for thrust; move vertically to steer during cruise. |
 
-Choose **Play with keyboard** to play without microphone or camera access.
+Voice mode displays the mic level, current note (or Roar for noisy sounds), and recognized speech while waiting for START. If speech recognition is unsupported, a loud sound can launch after calibration. Microphone errors return to the mode card so you can retry or choose Mouse + keyboard.
+
+For local play, run `python3 -m http.server 8000`, then open http://localhost:8000 in Chrome. Microphone input is processed in the browser; Chrome's speech-recognition service may send speech to its provider.
