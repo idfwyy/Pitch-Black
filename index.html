@@ -39,6 +39,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-actio
 .route .me{position:absolute;top:2px;width:9px;height:9px;background:var(--acc);border-radius:50%;transform:translateX(-50%)}
 .btn{pointer-events:auto;background:none;border:1px solid rgba(239,231,216,.35);color:var(--ink);font:inherit;letter-spacing:inherit;padding:8px 12px;cursor:pointer;min-height:36px}
 .btn:hover,.btn:focus-visible{border-color:var(--acc);color:var(--acc);outline:none}
+.snd{padding:4px 8px;min-height:24px;font-size:9px;letter-spacing:.14em;margin-top:8px}
 #trk{position:fixed;inset:0;pointer-events:none;z-index:1}
 .k{position:absolute;left:0;top:0;width:40px;height:40px;will-change:transform;display:none}
 .k b{position:absolute;width:7px;height:7px;border-color:rgba(239,231,216,.7);border-style:solid}
@@ -55,6 +56,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-actio
 #start .btn strong{display:block;font-size:15px;font-weight:500;color:var(--acc);margin-bottom:8px}
 #start .btn span{display:block;color:var(--dim);font-size:10px}
 #start .btn:disabled{opacity:.5;cursor:wait}
+#tip{font-size:10px;line-height:1.5;letter-spacing:.06em;max-width:420px;text-align:center}
 #cambtn[hidden],#heard[hidden],#miclevel[hidden]{display:none}
 #miclevel{position:absolute;left:-12px;top:0;bottom:0;width:3px;background:rgba(239,231,216,.15)}
 #miclevel i{display:block;width:100%;height:100%;background:var(--acc);transform:scaleY(0);transform-origin:bottom}
@@ -81,13 +83,13 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-actio
   <div class="row"><span class="dim">Turbo</span><span id="turbo">Ready</span></div>
 </div>
 <div class="hud pm" id="pm"><div id="miclevel" role="meter" aria-label="Microphone level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><i id="micbar"></i></div><div class="ln"></div><div class="mk" id="mk" style="top:50%"></div><div class="lb dim" style="top:-18px">High</div><div class="lb dim" style="bottom:-18px">Low</div><div class="lb acc" id="note" style="top:50%">—</div></div>
-<div class="hud bl dim">R repair · T turbo · C camera · Q quality<br><span id="micst">Choose a play mode</span><div id="heard" hidden></div></div>
+<div class="hud bl dim">R repair · T turbo · C camera · Q quality · N sound<br><span id="micst">Choose a play mode</span><div id="heard" hidden></div><button class="btn snd" id="sndbtn" type="button" aria-pressed="true">Sound on</button></div>
 <canvas id="cam" width="176" height="132"></canvas><div id="gest" class="dim"></div>
 <div class="hud br"><div class="dim">Route</div><div class="route"><div class="ln"></div><div class="nd" style="left:0"></div><div class="nd" style="left:100%"></div><div class="me" id="me" style="left:0"></div></div><div><span class="dim">Earth</span> &nbsp;·&nbsp; <span id="next">Mars</span></div></div>
 <div id="trk"></div>
 <div id="flash"></div><div id="heatv"></div><div class="lb2" id="lbt"></div><div class="lb2" id="lbb"></div><div id="cine"></div>
 <div id="toast"></div>
-<div id="start" aria-labelledby="mode-title"><h1 id="mode-title">How would you like to play?</h1><button class="btn" id="micbtn"><strong>Voice</strong><span>Say START, then hum, sing or shout to fly</span></button><button class="btn" id="keybtn"><strong>Mouse + keyboard</strong><span>Hold space or mouse to thrust, arrows or mouse to steer</span></button><div id="modestatus" class="dim" role="status"></div><button class="btn" id="cambtn" hidden>Enable camera</button></div>
+<div id="start" aria-labelledby="mode-title"><h1 id="mode-title">How would you like to play?</h1><button class="btn" id="micbtn"><strong>Voice</strong><span>Say START, then hum, sing or shout to fly</span></button><button class="btn" id="keybtn"><strong>Mouse + keyboard</strong><span>Hold space or mouse to thrust, arrows or mouse to steer</span></button><div id="modestatus" class="dim" role="status"></div><button class="btn" id="cambtn" hidden>Enable camera</button><div id="tip" class="dim" hidden>Tip: use headphones for the best voice control</div></div>
 <canvas id="c"></canvas>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
@@ -1176,6 +1178,12 @@ function voiceFailure(message){
   $('start').style.display='flex';$('start').style.opacity=1;$('micbtn').disabled=false;
   $('modestatus').textContent=message;$('micst').textContent='Mic off · choose a play mode';toast(message,6000);
 }
+function showVoiceTip(){
+  let seen=false;try{seen=localStorage.getItem('pb.voice.tip')==='1';}catch(e){}
+  if(seen)return;
+  $('tip').hidden=false;
+  try{localStorage.setItem('pb.voice.tip','1');}catch(e){}
+}
 async function enableMic(){
   if(playMode==='voice')return;
   playMode='voice';const session=++micSession;$('micbtn').disabled=true;
@@ -1249,8 +1257,8 @@ function stopListening(){
 }
 function countdown(){
   if(counting||playMode!=='voice')return;counting=true;
-  $('micst').textContent='Launch countdown';toast('3',1000);
-  countdownTimers.push(setTimeout(()=>toast('2',1000),1000),setTimeout(()=>toast('1',1000),2000));
+  $('micst').textContent='Launch countdown';toast('3',1000);sfx.beep();
+  countdownTimers.push(setTimeout(()=>{toast('2',1000);sfx.beep();},1000),setTimeout(()=>{toast('1',1000);sfx.beep();},2000));
   countdownTimers.push(setTimeout(()=>{toast('Ignition');st.armed=true;holdT=2;$('micst').textContent='Mic on · scream, sing or hum';},3000));
 }
 function detectPitch(buf,sr,diff){
@@ -1339,6 +1347,7 @@ function drawCam(){
 const keys={};
 addEventListener('keydown',e=>{
   if(e.code==='Space')e.preventDefault();
+  if(e.code==='KeyN'){if(!e.repeat)sfx.toggle();return;}
   if(!playMode)return;keys[e.code]=true;
   if(e.code==='KeyR')repair('Repair crew');if(e.code==='KeyQ'){hiQ=!hiQ;PR=hiQ?Math.min(devicePixelRatio,1.5):1;renderer.setPixelRatio(PR);common.uPR.value=PR;onResize();toast(hiQ?'Quality high':'Quality low');}
   if(e.code==='KeyC'&&started)enableCam();if(e.code==='KeyT')st.turboReq=true;
@@ -1351,9 +1360,10 @@ addEventListener('pointerup',()=>{ptr=null;});
 canvas.addEventListener('pointercancel',()=>{ptr=null;});
 canvas.addEventListener('lostpointercapture',()=>{ptr=null;});
 addEventListener('blur',()=>{for(const key in keys)keys[key]=false;ptr=null;});
-$('micbtn').onclick=()=>enableMic();$('cambtn').onclick=()=>enableCam();
+$('micbtn').onclick=()=>{sfx.ensure();showVoiceTip();enableMic();};$('cambtn').onclick=()=>enableCam();
+$('sndbtn').onclick=()=>sfx.toggle();
 $('keybtn').onclick=()=>{
-  ++micSession;cancelCountdown();stopListening();stopMic();playMode='keyboard';loudLaunch=false;
+  sfx.ensure();++micSession;cancelCountdown();stopListening();stopMic();playMode='keyboard';loudLaunch=false;
   $('micst').textContent='Mic off · mouse + keyboard mode';beginGame();
 };
 let started=false;
@@ -1370,6 +1380,121 @@ function engineFlame(fast){
 /* ---------- feedback ---------- */
 let toastT=0;function toast(t,ms=2200){const el=$('toast');el.textContent=t;el.style.opacity=1;clearTimeout(toastT);toastT=setTimeout(()=>el.style.opacity=0,ms);}
 let shake=0,flash=0;
+/* ---------- synthesized sound effects ---------- */
+const sfx=(()=>{
+  let ctx=null,master=null,comp=null,white=null,brown=null,engine=null,cine=null;
+  let muted=false,lastAlarm=0,criticalOn=false,loudUntil=0;
+  try{muted=localStorage.getItem('pb.sfx.muted')==='1';}catch(e){}
+  const now=()=>performance.now();
+  const active=()=>now()<loudUntil;
+  const ready=()=>!!ctx&&!muted;
+  function syncButton(){const b=$('sndbtn');if(!b)return;b.textContent=muted?'Sound off':'Sound on';b.setAttribute('aria-pressed',String(!muted));}
+  function save(){try{localStorage.setItem('pb.sfx.muted',muted?'1':'0');}catch(e){}}
+  function noiseBuffer(isBrown){
+    const len=Math.floor(ctx.sampleRate*3),buf=ctx.createBuffer(1,len,ctx.sampleRate),d=buf.getChannelData(0);
+    if(isBrown){let last=0;for(let i=0;i<len;i++){last=(last+.02*(Math.random()*2-1))/1.02;d[i]=last*3.5;}}
+    else for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
+    return buf;
+  }
+  function envelope(g,t0,peak,dur,attack=.004){
+    const p=g.gain;p.setValueAtTime(.0001,t0);p.exponentialRampToValueAtTime(Math.max(.0002,peak),t0+attack);p.exponentialRampToValueAtTime(.0001,t0+dur);
+  }
+  function osc(type,f0,f1,t0,dur,peak){
+    const o=ctx.createOscillator(),g=ctx.createGain();o.type=type;
+    o.frequency.setValueAtTime(Math.max(1,f0),t0);
+    if(f1!==f0)o.frequency.exponentialRampToValueAtTime(Math.max(1,f1),t0+dur*.8);
+    envelope(g,t0,peak,dur);o.connect(g).connect(master);o.start(t0);o.stop(t0+dur+.03);
+  }
+  function noise(t0,dur,peak,{f0=1000,f1=f0,type='lowpass',q=.8,pan=0,offset=0}={}){
+    const src=ctx.createBufferSource();src.buffer=white;
+    const f=ctx.createBiquadFilter();f.type=type;f.Q.value=q;
+    f.frequency.setValueAtTime(Math.max(20,f0),t0);
+    if(f1!==f0)f.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t0+dur*.9);
+    const g=ctx.createGain();envelope(g,t0,peak,dur,.003);
+    src.connect(f).connect(g);let tail=g;
+    if(pan&&ctx.createStereoPanner){const p=ctx.createStereoPanner();p.pan.value=Math.max(-1,Math.min(1,pan));g.connect(p);tail=p;}
+    tail.connect(master);
+    src.start(t0,Math.min(offset,2.7),Math.min(dur+.05,2.9));src.stop(t0+dur+.06);
+  }
+  function markLoud(ms){loudUntil=Math.max(loudUntil,now()+ms+250);}
+  function beep(){if(!ready())return;const t=ctx.currentTime+.01;osc('sine',760,680,t,.09,.1);}
+  function ignition(){if(!ready())return;const t=ctx.currentTime+.01;markLoud(2100);
+    noise(t,2.2,.32,{f0:1400,f1:120,q:.7});
+    noise(t,1.1,.18,{f0:520,f1:190,q:.6,offset:.4});
+    osc('sine',58,42,t,.9,.24);
+  }
+  function impact(size,big){
+    if(!ready())return;
+    const t=ctx.currentTime+.01,scale=Math.min(1.2,size/2),level=big?scale:scale*.3;
+    markLoud(big?1250:300);
+    if(big){
+      osc('sine',90,35,t,.85,.42*level);osc('triangle',88,36,t,.7,.13*level);
+      noise(t,1.15,.28*level,{f0:3000,f1:200,q:.7});
+      for(let i=0;i<14;i++){
+        const tt=t+.6+rnd(0,.55);
+        noise(tt,.025+rnd(0,.04),rnd(.02,.07)*level,{f0:rnd(900,3600),f1:rnd(300,900),type:'bandpass',q:rnd(1,4),pan:rnd(-.7,.7),offset:rnd(0,2)});
+      }
+      [317,433,587].forEach((f,i)=>osc('sine',f*(1+(i-1)*.012),f*.98,t+.005,.32,.055*level));
+    }else{
+      osc('sine',78,58,t,.25,.3*level);
+      noise(t,.2,.08*level,{f0:900,f1:250,q:.8});
+    }
+  }
+  function smash(){if(!ready())return;const t=ctx.currentTime+.01;markLoud(420);
+    noise(t,.18,.26,{f0:1800,f1:500,type:'bandpass',q:.8,pan:.2});
+    noise(t+.04,.4,.18,{f0:2500,f1:650,type:'bandpass',q:1.2,pan:-.25});
+    osc('square',140,70,t,.16,.05);
+  }
+  function nearMiss(above){if(!ready())return;const t=ctx.currentTime+.01;
+    noise(t,.32,.11,{f0:2800,f1:680,type:'bandpass',q:1.6,pan:above?.65:-.65});
+  }
+  function boost(){if(!ready())return;const t=ctx.currentTime+.01;
+    noise(t,.55,.18,{f0:320,f1:2600,type:'bandpass',q:1.2});
+    osc('sine',110,420,t,.5,.055);
+  }
+  function chime(){if(!ready())return;const t=ctx.currentTime+.01;
+    [523.25,659.25,783.99].forEach((f,i)=>osc('sine',f,f*1.01,t+i*.08,.36,.06));
+  }
+  function alarm(){if(!ready())return;const t=ctx.currentTime+.01;markLoud(500);
+    osc('sine',170,105,t,.18,.13);osc('sine',150,92,t+.22,.2,.11);
+  }
+  function blip(){if(!ready())return;const t=ctx.currentTime+.01;
+    osc('triangle',880,1320,t,.07,.045);osc('sine',1320,1760,t+.08,.09,.04);
+  }
+  function startLoop(kind){
+    const src=ctx.createBufferSource();src.buffer=brown;src.loop=true;
+    const f=ctx.createBiquadFilter();f.type=kind==='engine'?'lowpass':'bandpass';
+    f.frequency.value=kind==='engine'?140:72;f.Q.value=kind==='engine'?.7:.6;
+    const g=ctx.createGain();g.gain.value=0;
+    src.connect(f).connect(g).connect(master);src.start();
+    return {src,f,g};
+  }
+  function ensure(){
+    if(ctx){if(ctx.state==='suspended')ctx.resume().catch(()=>{});return;}
+    const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+    try{ctx=new AC();}catch(e){return;}
+    comp=ctx.createDynamicsCompressor();
+    comp.threshold.value=-18;comp.knee.value=20;comp.ratio.value=4;comp.attack.value=.004;comp.release.value=.25;
+    master=ctx.createGain();master.gain.value=muted?0:.7;
+    master.connect(comp);comp.connect(ctx.destination);
+    white=noiseBuffer(false);brown=noiseBuffer(true);
+    engine=startLoop('engine');cine=startLoop('cine');
+    ctx.resume().catch(()=>{});
+    syncButton();
+  }
+  function tick(thrust,fast,close,voice,critical){
+    if(!ctx)return;
+    const t=ctx.currentTime;
+    engine.g.gain.setTargetAtTime(thrust*(voice?.055:.1)*(fast?1.45:1),t,.08);
+    engine.f.frequency.setTargetAtTime(voice?110:fast?220:140,t,.12);
+    cine.g.gain.setTargetAtTime(close>.22?Math.min(.26,(close-.22)*.32):0,t,.2);
+    cine.f.frequency.setTargetAtTime(58+close*55,t,.2);
+    if(critical){if(!criticalOn){criticalOn=true;lastAlarm=0;}if(now()-lastAlarm>=2000){lastAlarm=now();alarm();}}else criticalOn=false;
+  }
+  function toggle(){muted=!muted;if(ctx)master.gain.setTargetAtTime(muted?0:.7,ctx.currentTime,.03);save();syncButton();}
+  syncButton();
+  return {ensure,toggle,tick,beep,ignition,impact,smash,nearMiss,boost,chime,alarm,blip,active,volume:()=>master?master.gain.value:0,engine:()=>engine?{hz:engine.f.frequency.value,gain:engine.g.gain.value}:null,get muted(){return muted;}};
+})();
 
 /* ---------- game state ---------- */
 const st={heat:0,turbo:0,turboCd:0,turboReq:false,boostUntil:0,pitchBoostAt:null,orbitAt:null,critical:false,lastHit:-9,cineShown:-1,phase:'pad',speed:0,phi:Math.PI/2,alt:0,travel:0,hull:100,y:0,ty:0,thrust:0,spawn:1.5,nextId:1,launchedAt:0,armed:false};
@@ -1379,7 +1504,7 @@ const segA=new THREE.Vector3(),segB=new THREE.Vector3();
 function repair(src){
   const D=rocketGeo.attributes.aDmg,R=rocketGeo.attributes.aRep,t=common.uTime.value;
   for(let i=0;i<RN;i++)if(D.array[i]>0&&R.array[i]>t)R.array[i]=t;
-  R.needsUpdate=true;st.hull=100;st.critical=false;toast(src+' · hull restored');
+  R.needsUpdate=true;st.hull=100;st.critical=false;sfx.chime();toast(src+' · hull restored');
 }
 function damageRocket(worldPt){
   const local=rocketPts.worldToLocal(worldPt.clone());const P=rocketGeo.attributes.position.array,D=rocketGeo.attributes.aDmg,R=rocketGeo.attributes.aRep,t=common.uTime.value;
@@ -1430,7 +1555,7 @@ function spawnAsteroid(){
   a.g.position.set(tr.x,tr.y,tr.z);
   a.vel.set(tr.vx,tr.vy,tr.vz);
   a.s=size;a.g.scale.setScalar(a.s);a.spin.set(rnd(-1,1),rnd(-1,1),rnd(-1,1));
-  a.m.uniforms.uExp.value=-1;a.o.visible=true;a.alive=true;a.exp=false;a.g.visible=true;a.id=st.nextId++;
+  a.m.uniforms.uExp.value=-1;a.o.visible=true;a.alive=true;a.exp=false;a.g.visible=true;a.id=st.nextId++;a.nearMiss=false;
   a.aimed=tr.aimed;
 }
 function explode(a,hitDir){a.exp=true;a.alive=false;a.o.visible=false;a.m.uniforms.uExp.value=common.uTime.value;a.m.uniforms.uHit.value.copy(hitDir);a.t=0;a.vel.multiplyScalar(.25);}
@@ -1455,21 +1580,21 @@ function frame(){
 
   /* input → thrust, steering, turbo */
   let thrust=0,steer=null;
-  if(mic){readMic();thrust=st.phase==='pad'&&(!st.armed||(loudLaunch&&mic.th<.45))?0:mic.th;if(thrust>0)steer=mic.v;}
+  if(mic){readMic();thrust=st.phase==='pad'&&(!st.armed||(loudLaunch&&mic.th<.45))?0:mic.th;if(thrust>0&&!sfx.active())steer=mic.v;}
   if(vision){readVision();vision.turbo-=dt;vision.go-=dt;if(vision.present){if(vision.lift||vision.go>0)thrust=Math.max(thrust,1);if(st.phase==='cruise')steer=vision.v;}
     if(vision.turbo>1.9&&st.turboCd<=0)st.turboReq=true;}
   if((playMode==='keyboard'||st.phase!=='pad')&&(keys.Space||ptr))thrust=Math.max(thrust,1);
   if(holdT>0){holdT=Math.max(0,holdT-dt);thrust=Math.max(thrust,1);if(holdT===0)stopListening();}
   if(!started||(st.phase==='pad'&&!st.armed))thrust=0;
   st.turboCd-=dt;
-  if(st.turboReq){st.turboReq=false;if(st.phase==='cruise'&&st.turboCd<=0){st.turbo=3;st.turboCd=7;toast('Turbo',1200);}}
+  if(st.turboReq){st.turboReq=false;if(st.phase==='cruise'&&st.turboCd<=0){st.turbo=3;st.turboCd=7;toast('Turbo',1200);sfx.boost();}}
   st.turbo=Math.max(0,st.turbo-dt);const turbo=st.turbo>0;
   let boost=false;
   if(st.phase==='cruise'&&playMode==='voice'&&mic){
-    const now=performance.now(),high=mic.th>0&&mic.v>=.93&&st.orbitAt!==null&&now-st.orbitAt>=3000;
+    const now=performance.now(),loud=sfx.active(),high=!loud&&mic.th>0&&mic.v>=.93&&st.orbitAt!==null&&now-st.orbitAt>=3000;
     st.pitchBoostAt=high?(st.pitchBoostAt??now):null;
     if(st.pitchBoostAt!==null&&now-st.pitchBoostAt>=600){
-      if(!st.boostUntil)toast('Boost');
+      if(!st.boostUntil){toast('Boost');sfx.boost();}
       st.boostUntil=now+1000;
     }else if(now>=st.boostUntil)st.boostUntil=0;
     boost=st.boostUntil>0;
@@ -1493,7 +1618,7 @@ function frame(){
 
   /* flight */
   if(st.phase!=='cruise'){
-    if(st.thrust>.05){if(st.phase==='pad'){st.phase='launch';title.uniforms.uX.value=.001;}st.speed+=(st.thrust*9-st.speed*.22)*dt;}
+    if(st.thrust>.05){if(st.phase==='pad'){st.phase='launch';title.uniforms.uX.value=.001;sfx.ignition();}st.speed+=(st.thrust*9-st.speed*.22)*dt;}
     else st.speed=Math.max(0,st.speed-5*dt);
     st.phi=Math.PI/2*(1-THREE.MathUtils.smoothstep(st.alt,3,30));
     if(st.alt>=30){st.phase='cruise';st.speed=Math.min(40,Math.max(14,st.speed));st.orbitAt=performance.now();toast('Orbit reached · 420 km');}
@@ -1539,7 +1664,7 @@ function frame(){
   if(st.phase==='cruise'&&funny.length){
     traffic.next-=dt;
     if(!traffic.on&&traffic.next<=0){let f=traffic.first&&funny.find(q=>q.id===traffic.first);traffic.first=null;if(!f)f=pickFunny();traffic.last=f;traffic.on=f;f.g.visible=true;
-      f.g.position.set(hw+14,st.y+(Math.random()<.5?-1:1)*rnd(4.5,7.5),rnd(-3,1.5));traffic.vel.set(-(14+rnd(0,7))-st.speed*.15,rnd(-.4,.4),0);f.g.rotation.set(0,0,0);f.g.scale.setScalar(f.make?1.4:1);toast(f.quip,2600);}
+      f.g.position.set(hw+14,st.y+(Math.random()<.5?-1:1)*rnd(4.5,7.5),rnd(-3,1.5));traffic.vel.set(-(14+rnd(0,7))-st.speed*.15,rnd(-.4,.4),0);f.g.rotation.set(0,0,0);f.g.scale.setScalar(f.make?1.4:1);toast(f.quip,2600);sfx.blip();}
     if(traffic.on){const g=traffic.on.g;g.position.addScaledVector(traffic.vel,dt);if(traffic.on.anim)traffic.on.anim(t);else{g.rotation.z=Math.sin(t*6)*.06;g.position.y+=Math.sin(t*9)*.01;}
       if(g.position.x<-hw-16){g.visible=false;traffic.on=null;traffic.next=rnd(20,34);}}
   }
@@ -1577,18 +1702,22 @@ function frame(){
     const closest=ab.multiplyScalar(u).add(segA);const dist=closest.distanceTo(p);
     if(dist<a.s*1.05+.75){
       explode(a,tmp2.copy(p).sub(closest).normalize());
-      if(turbo){toast('Smashed through',900);continue;}
+      if(turbo){toast('Smashed through',900);sfx.smash();continue;}
       damageRocket(closest);st.lastHit=t;
-      st.hull=Math.max(0,st.hull-15);shake=1;flash=1;
+      const big=a.s>=1.5;
+      sfx.impact(a.s,big);
+      st.hull=Math.max(0,st.hull-15);shake=big?1:.35;flash=1;
+      if(typeof navigator.vibrate==='function')try{navigator.vibrate(big?[80,40,120]:40);}catch(e){}
       if(st.hull<=0&&!st.critical){st.critical=true;toast('Hull critical · engines sputtering · hold on',2600);}
       else if(!st.critical)toast('Impact · hull '+Math.round(st.hull)+'%',1500);continue;
     }
+    const rel=tmp2.copy(p).sub(rocket.position);const vv=a.vel.lengthSq();const tc=-rel.dot(a.vel)/vv;
+    const miss=tc>0?rel.clone().addScaledVector(a.vel,tc).length():99;const hot=tc>0&&miss<a.s+2.5;
+    if(a.aimed&&!a.nearMiss&&tc>=0&&tc<.15&&miss<3){a.nearMiss=true;sfx.nearMiss(p.y+a.vel.y*tc>=rocket.position.y);}
     if(ti<trk.length){
       const v=tmp.copy(p).project(camera);let sx=(v.x*.5+.5)*innerWidth,sy=(-v.y*.5+.5)*innerHeight;
       const edge=sx<0||sx>innerWidth||sy<0||sy>innerHeight;const m=26;
       sx=THREE.MathUtils.clamp(sx,m,innerWidth-m-120);sy=THREE.MathUtils.clamp(sy,m+60,innerHeight-m-60);
-      const rel=tmp2.copy(p).sub(rocket.position);const vv=a.vel.lengthSq();const tc=-rel.dot(a.vel)/vv;
-      const miss=tc>0?rel.clone().addScaledVector(a.vel,tc).length():99;const hot=tc>0&&miss<a.s+2.5;
       const sz=Math.max(22,a.s*34);const T=trk[ti++];T.d.style.display='block';
       T.d.style.width=T.d.style.height=sz+'px';T.d.style.transform=`translate(${sx-sz/2}px,${sy-sz/2}px)`;
       T.d.className='k'+(edge&&hot?' edge':hot?' hot':'');
@@ -1628,13 +1757,14 @@ function frame(){
     $('note').textContent=vision&&vision.present?'Hands':mic?mic.note:'Keys';
     if(mic){const level=Math.min(1,mic.th/1.3);$('micbar').style.transform=`scaleY(${level})`;$('miclevel').setAttribute('aria-valuenow',Math.round(level*100));}
   }
+  sfx.tick(st.thrust,fast,close,playMode==='voice',st.critical);
   if(hiQ)composer.render();else renderer.render(scene,camera);
 }
 function onResize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);composer.setSize(innerWidth,innerHeight);composer.setPixelRatio(PR);}
 addEventListener('resize',onResize);
 $('pc').textContent=totalPts.toLocaleString()+' points';
 $('load').style.opacity=0;setTimeout(()=>$('load').remove(),900);
-window.__pb={st,traffic,funny,get encounters(){return encounters.snapshot();},get resources(){return {geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,programs:renderer.info.programs.length,points:totalPts};}};
+window.__pb={st,traffic,funny,asteroids,sfx,get shake(){return shake;},get encounters(){return encounters.snapshot();},get resources(){return {geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,programs:renderer.info.programs.length,points:totalPts};}};
 frame();
 }
 </script>

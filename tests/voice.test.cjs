@@ -57,6 +57,7 @@ const PRELUDE = [
   'const viewHalf=()=>[10,globalThis.__halfHeight];',
   'const title={uniforms:{uX:{value:0}}};',
   'const performance={now:globalThis.__now};',
+  'const sfx={ensure(){},toggle(){},tick(){},beep(){},ignition(){},impact(){},smash(){},nearMiss(){},boost(){},chime(){},alarm(){},blip(){},active:()=>globalThis.__sfxLoud};',
   '',
 ].join('\n');
 
@@ -318,6 +319,7 @@ function makeHarness(options = {}) {
     innerWidth: 800,
     innerHeight: 600,
     devicePixelRatio: 1,
+    __sfxLoud: false,
   };
 
   sandbox.__now = clock.now;
@@ -379,6 +381,7 @@ function makeHarness(options = {}) {
     if (handler) handler({ code });
   };
   api.clickKeyBtn = () => getEl('keybtn').onclick();
+  api.setSfxLoud = v => { sandbox.__sfxLoud = !!v; };
   api.dispatchPointer = (type, y = 150) => {
     for (const fn of [...(canvasListeners[type] || []), ...(listeners[type] || [])]) {
       fn({ clientY: y, pointerId: 1 });
@@ -1324,6 +1327,24 @@ test('loudness alone cannot boost even well after reaching orbit', async () => {
     assert.ok(h.mic.v < 0.93);
   }
   assert.equal(h.toasts.filter(entry => entry.text === 'Boost').length, 0);
+});
+
+test('loud SFX freezes voice steering and blocks boost until released', async () => {
+  const h = voiceCruise(0.9);
+  h.st.y = h.st.ty = 0;
+  h.holdVoice(0.2, 0.4);
+  h.setSfxLoud(true);
+  h.step(0.05, 1);
+  assert.equal(h.st.ty, 0, 'pitch cannot steer while a loud effect is gated');
+  assert.equal(h.st.pitchBoostAt, null);
+  h.holdVoice(0.95, 0.5);
+  for (let i = 0; i < 16; i++) { await h.clock.advance(50); h.step(0.05, 1); }
+  assert.equal(h.st.pitchBoostAt, null, 'gated loudness cannot pre-charge boost');
+  assert.equal(h.st.boostUntil, 0);
+  h.setSfxLoud(false);
+  for (let i = 0; i < 13; i++) { await h.clock.advance(50); h.step(0.05, 1); }
+  assert.ok(h.st.pitchBoostAt !== null, 'steering resumes after the gate');
+  assert.ok(h.st.boostUntil > 0, 'boost resumes after the gate');
 });
 
 test('dropping below 0.93 or going silent resets the pitch-boost hold', async () => {
