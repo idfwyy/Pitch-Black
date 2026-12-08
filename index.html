@@ -40,6 +40,11 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-actio
 .btn{pointer-events:auto;background:none;border:1px solid rgba(239,231,216,.35);color:var(--ink);font:inherit;letter-spacing:inherit;padding:8px 12px;cursor:pointer;min-height:36px}
 .btn:hover,.btn:focus-visible{border-color:var(--acc);color:var(--acc);outline:none}
 .snd{padding:4px 8px;min-height:24px;font-size:9px;letter-spacing:.14em;margin-top:8px}
+.sfxrow{display:flex;align-items:center;gap:10px;margin-top:8px}
+.sfxrow .snd{margin-top:0}
+.eng{display:flex;align-items:center;gap:6px;pointer-events:auto;text-transform:uppercase}
+#engvol{width:96px;accent-color:var(--acc);cursor:pointer}
+#engpct{min-width:34px;text-align:right;color:var(--ink)}
 #trk{position:fixed;inset:0;pointer-events:none;z-index:1}
 .k{position:absolute;left:0;top:0;width:40px;height:40px;will-change:transform;display:none}
 .k b{position:absolute;width:7px;height:7px;border-color:rgba(239,231,216,.7);border-style:solid}
@@ -83,7 +88,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-actio
   <div class="row"><span class="dim">Turbo</span><span id="turbo">Ready</span></div>
 </div>
 <div class="hud pm" id="pm"><div id="miclevel" role="meter" aria-label="Microphone level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><i id="micbar"></i></div><div class="ln"></div><div class="mk" id="mk" style="top:50%"></div><div class="lb dim" style="top:-18px">High</div><div class="lb dim" style="bottom:-18px">Low</div><div class="lb acc" id="note" style="top:50%">—</div></div>
-<div class="hud bl dim">R repair · T turbo · C camera · Q quality · N sound<br><span id="micst">Choose a play mode</span><div id="heard" hidden></div><button class="btn snd" id="sndbtn" type="button" aria-pressed="true">Sound on</button></div>
+<div class="hud bl dim">R repair · T turbo · C camera · Q quality · N sound<br><span id="micst">Choose a play mode</span><div id="heard" hidden></div><div class="sfxrow"><button class="btn snd" id="sndbtn" type="button" aria-pressed="true">Sound on</button><label class="eng" for="engvol">Engine <input id="engvol" type="range" min="0" max="100" step="1" value="70" aria-label="Engine sound"><span id="engpct">70%</span></label></div></div>
 <canvas id="cam" width="176" height="132"></canvas><div id="gest" class="dim"></div>
 <div class="hud br"><div class="dim">Route</div><div class="route"><div class="ln"></div><div class="nd" style="left:0"></div><div class="nd" style="left:100%"></div><div class="me" id="me" style="left:0"></div></div><div><span class="dim">Earth</span> &nbsp;·&nbsp; <span id="next">Mars</span></div></div>
 <div id="trk"></div>
@@ -1174,7 +1179,7 @@ function stopMic(){
   $('miclevel').hidden=true;
 }
 function voiceFailure(message){
-  ++micSession;cancelCountdown();stopListening();stopMic();playMode=null;started=false;st.armed=false;loudLaunch=false;
+  ++micSession;cancelCountdown();stopListening();stopMic();playMode=null;started=false;st.armed=false;loudLaunch=false;sfx.setMode('keyboard');
   $('start').style.display='flex';$('start').style.opacity=1;$('micbtn').disabled=false;
   $('modestatus').textContent=message;$('micst').textContent='Mic off · choose a play mode';toast(message,6000);
 }
@@ -1360,10 +1365,10 @@ addEventListener('pointerup',()=>{ptr=null;});
 canvas.addEventListener('pointercancel',()=>{ptr=null;});
 canvas.addEventListener('lostpointercapture',()=>{ptr=null;});
 addEventListener('blur',()=>{for(const key in keys)keys[key]=false;ptr=null;});
-$('micbtn').onclick=()=>{sfx.ensure();showVoiceTip();enableMic();};$('cambtn').onclick=()=>enableCam();
+$('micbtn').onclick=()=>{sfx.ensure();sfx.setMode('voice');showVoiceTip();enableMic();};$('cambtn').onclick=()=>enableCam();
 $('sndbtn').onclick=()=>sfx.toggle();
 $('keybtn').onclick=()=>{
-  sfx.ensure();++micSession;cancelCountdown();stopListening();stopMic();playMode='keyboard';loudLaunch=false;
+  sfx.ensure();sfx.setMode('keyboard');++micSession;cancelCountdown();stopListening();stopMic();playMode='keyboard';loudLaunch=false;
   $('micst').textContent='Mic off · mouse + keyboard mode';beginGame();
 };
 let started=false;
@@ -1382,18 +1387,26 @@ let toastT=0;function toast(t,ms=2200){const el=$('toast');el.textContent=t;el.s
 let shake=0,flash=0;
 /* ---------- synthesized sound effects ---------- */
 const sfx=(()=>{
-  let ctx=null,master=null,comp=null,white=null,brown=null,engine=null,cine=null;
-  let muted=false,lastAlarm=0,criticalOn=false,loudUntil=0;
+  let ctx=null,master=null,comp=null,white=null,brown=null,pink=null,thruster=null,cine=null;
+  let muted=false,lastAlarm=0,criticalOn=false,loudUntil=0,launchAt=0,mode='keyboard';
   try{muted=localStorage.getItem('pb.sfx.muted')==='1';}catch(e){}
+  function readNum(key,fallback){try{const v=parseFloat(localStorage.getItem(key));if(Number.isFinite(v)&&v>=0&&v<=1)return v;}catch(e){}return fallback;}
+  const enginePref={keyboard:readNum('pb.sfx.engine.kb',.7),voice:readNum('pb.sfx.engine.voice',.35)};
   const now=()=>performance.now();
   const active=()=>now()<loudUntil;
   const ready=()=>!!ctx&&!muted;
   function syncButton(){const b=$('sndbtn');if(!b)return;b.textContent=muted?'Sound off':'Sound on';b.setAttribute('aria-pressed',String(!muted));}
   function save(){try{localStorage.setItem('pb.sfx.muted',muted?'1':'0');}catch(e){}}
-  function noiseBuffer(isBrown){
+  function noiseBuffer(kind){
     const len=Math.floor(ctx.sampleRate*3),buf=ctx.createBuffer(1,len,ctx.sampleRate),d=buf.getChannelData(0);
-    if(isBrown){let last=0;for(let i=0;i<len;i++){last=(last+.02*(Math.random()*2-1))/1.02;d[i]=last*3.5;}}
-    else for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
+    if(kind==='brown'){let last=0;for(let i=0;i<len;i++){last=(last+.02*(Math.random()*2-1))/1.02;d[i]=last*3.5;}}
+    else if(kind==='pink'){
+      let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;
+      for(let i=0;i<len;i++){const w=Math.random()*2-1;
+        b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;b2=.969*b2+w*.153852;
+        b3=.8665*b3+w*.3104856;b4=.55*b4+w*.5329522;b5=-.7616*b5-w*.016898;
+        d[i]=(b0+b1+b2+b3+b4+b5+b6+w*.5362)*.11;b6=w*.115926;}
+    }else for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
     return buf;
   }
   function envelope(g,t0,peak,dur,attack=.004){
@@ -1461,10 +1474,40 @@ const sfx=(()=>{
   function blip(){if(!ready())return;const t=ctx.currentTime+.01;
     osc('triangle',880,1320,t,.07,.045);osc('sine',1320,1760,t+.08,.09,.04);
   }
-  function startLoop(kind){
+  function makePan(){return ctx.createStereoPanner?ctx.createStereoPanner():null;}
+  function buildThruster(){
+    const rb=ctx.createBufferSource();rb.buffer=brown;rb.loop=true;
+    const rf=ctx.createBiquadFilter();rf.type='lowpass';rf.frequency.value=120;rf.Q.value=.7;
+    const rg=ctx.createGain();rg.gain.value=0;
+    rb.connect(rf).connect(rg).connect(master);rb.start();
+    const hs=ctx.createBufferSource();hs.buffer=pink;hs.loop=true;
+    const hf=ctx.createBiquadFilter();hf.type='bandpass';hf.frequency.value=700;hf.Q.value=.8;
+    const hg=ctx.createGain();hg.gain.value=0;
+    const hp=makePan();
+    hs.connect(hf).connect(hg);if(hp)hg.connect(hp).connect(master);else hg.connect(master);hs.start();
+    const flicker=ctx.createOscillator();flicker.type='sine';flicker.frequency.value=8;
+    const flickerDepth=ctx.createGain();flickerDepth.gain.value=0;
+    flicker.connect(flickerDepth).connect(hg.gain);flicker.start();
+    const jitter=ctx.createOscillator();jitter.type='triangle';jitter.frequency.value=1;
+    const jitterDepth=ctx.createGain();jitterDepth.gain.value=0;
+    jitter.connect(jitterDepth).connect(hg.gain);jitter.start();
+    let panOsc=null,panDepth=null;
+    if(hp){panOsc=ctx.createOscillator();panOsc.type='sine';panOsc.frequency.value=.09;
+      panDepth=ctx.createGain();panDepth.gain.value=.18;panOsc.connect(panDepth).connect(hp.pan);panOsc.start();}
+    const cs=ctx.createBufferSource();cs.buffer=white;cs.loop=true;
+    const cf=ctx.createBiquadFilter();cf.type='highpass';cf.frequency.value=1500;cf.Q.value=.7;
+    const crEnv=ctx.createGain();crEnv.gain.value=0;
+    const crLev=ctx.createGain();crLev.gain.value=0;
+    const crPan=makePan();
+    cs.connect(cf).connect(crEnv).connect(crLev);if(crPan)crLev.connect(crPan).connect(master);else crLev.connect(master);cs.start();
+    let crPanOsc=null,crPanDepth=null;
+    if(crPan){crPanOsc=ctx.createOscillator();crPanOsc.type='sine';crPanOsc.frequency.value=.07;
+      crPanDepth=ctx.createGain();crPanDepth.gain.value=.3;crPanOsc.connect(crPanDepth).connect(crPan.pan);crPanOsc.start();}
+    return {rf,rg,hf,hg,hp,crEnv,crLev,crPan,flicker,flickerDepth,jitter,jitterDepth,panOsc,panDepth,crPanOsc,crPanDepth,nextCrackle:0,nextFlicker:0,nextJitter:0,level:0,swell:0};
+  }
+  function startCine(){
     const src=ctx.createBufferSource();src.buffer=brown;src.loop=true;
-    const f=ctx.createBiquadFilter();f.type=kind==='engine'?'lowpass':'bandpass';
-    f.frequency.value=kind==='engine'?140:72;f.Q.value=kind==='engine'?.7:.6;
+    const f=ctx.createBiquadFilter();f.type='bandpass';f.frequency.value=72;f.Q.value=.6;
     const g=ctx.createGain();g.gain.value=0;
     src.connect(f).connect(g).connect(master);src.start();
     return {src,f,g};
@@ -1477,23 +1520,61 @@ const sfx=(()=>{
     comp.threshold.value=-18;comp.knee.value=20;comp.ratio.value=4;comp.attack.value=.004;comp.release.value=.25;
     master=ctx.createGain();master.gain.value=muted?0:.7;
     master.connect(comp);comp.connect(ctx.destination);
-    white=noiseBuffer(false);brown=noiseBuffer(true);
-    engine=startLoop('engine');cine=startLoop('cine');
+    white=noiseBuffer('white');brown=noiseBuffer('brown');pink=noiseBuffer('pink');
+    thruster=buildThruster();cine=startCine();
     ctx.resume().catch(()=>{});
     syncButton();
   }
-  function tick(thrust,fast,close,voice,critical){
+  function tick(flame,thrust,fast,close,voice,critical,dt){
     if(!ctx)return;
     const t=ctx.currentTime;
-    engine.g.gain.setTargetAtTime(thrust*(voice?.055:.1)*(fast?1.45:1),t,.08);
-    engine.f.frequency.setTargetAtTime(voice?110:fast?220:140,t,.12);
+    const src=critical?thrust:flame;
+    const drive=Math.max(0,Math.min(1.7,Number.isFinite(src)?src:(thrust||0)));
+    const tau=critical?.012:.05;
+    thruster.level+=(drive-thruster.level)*(1-Math.exp(-Math.max(.001,dt||.016)/tau));
+    if(Math.abs(drive-thruster.level)<1e-4)thruster.level=drive;
+    const level=thruster.level,slider=enginePref[voice?'voice':'keyboard'],voiceMul=voice?.25:1;
+    let swell=0;
+    if(launchAt){const age=(now()-launchAt)/1000;if(age<2)swell=age/2;else if(age<3)swell=3-age;else launchAt=0;}
+    thruster.swell=swell;
+    const hissCurve=Math.max(0,Math.min(1,(level-.25)/.75)),crackleCurve=Math.max(0,Math.min(1,(level-.35)/.65));
+    const gainTau=critical?.01:.03;
+    thruster.rg.gain.setTargetAtTime(Math.max(0,level)*.1*slider*(1+.9*swell),t,gainTau);
+    thruster.hg.gain.setTargetAtTime(hissCurve*.05*slider*voiceMul*(1+.7*swell),t,gainTau);
+    thruster.crLev.gain.setTargetAtTime(crackleCurve*.022*slider*voiceMul*(1+.4*swell),t,gainTau);
+    thruster.rf.frequency.setTargetAtTime(voice?110:120,t,.12);
+    thruster.hf.frequency.setTargetAtTime(fast?1200:700,t,.12);
+    thruster.flickerDepth.gain.setTargetAtTime(hissCurve*.05*slider*voiceMul*.32,t,.09);
+    thruster.jitterDepth.gain.setTargetAtTime(hissCurve*.05*slider*voiceMul*.1,t,.09);
+    if(now()>thruster.nextFlicker){thruster.nextFlicker=now()+180+Math.random()*220;thruster.flicker.frequency.setTargetAtTime(6+Math.random()*5,t,.05);}
+    if(now()>thruster.nextJitter){thruster.nextJitter=now()+500+Math.random()*800;thruster.jitter.frequency.setTargetAtTime(.4+Math.random()*1.2,t,.1);}
+    const norm=Math.max(0,Math.min(1,(Math.min(level,1)-.35)/.65)),rate=25*Math.pow(norm,1.6);
+    if(rate>0){
+      if(!(thruster.nextCrackle>t))thruster.nextCrackle=t+.01;
+      let guard=0;
+      while(thruster.nextCrackle<t+.16&&guard++<8){
+        const when=thruster.nextCrackle,dur=.002+Math.random()*.004,p=thruster.crEnv.gain;
+        p.setValueAtTime(0,when);p.linearRampToValueAtTime(.55+Math.random()*.45,when+.001);p.linearRampToValueAtTime(0,when+dur);
+        thruster.nextCrackle+=(1/rate)*(.7+Math.random()*.6);
+      }
+    }else thruster.nextCrackle=t+.1;
     cine.g.gain.setTargetAtTime(close>.22?Math.min(.26,(close-.22)*.32):0,t,.2);
     cine.f.frequency.setTargetAtTime(58+close*55,t,.2);
     if(critical){if(!criticalOn){criticalOn=true;lastAlarm=0;}if(now()-lastAlarm>=2000){lastAlarm=now();alarm();}}else criticalOn=false;
   }
+  function launch(){if(ctx)launchAt=now();}
+  function syncEngineSlider(){const b=$('engvol'),p=$('engpct');if(!b)return;const v=Math.round(enginePref[mode]*100);b.value=v;if(p)p.textContent=v+'%';}
+  function setMode(m){mode=m==='voice'?'voice':'keyboard';syncEngineSlider();}
+  const engSlider=$('engvol');
+  if(engSlider)engSlider.addEventListener('input',e=>{
+    let v=Number(e.target.value);if(!Number.isFinite(v))v=0;v=Math.max(0,Math.min(100,v))/100;
+    enginePref[mode]=v;
+    try{localStorage.setItem(mode==='voice'?'pb.sfx.engine.voice':'pb.sfx.engine.kb',String(v));}catch(e){}
+    syncEngineSlider();
+  });
   function toggle(){muted=!muted;if(ctx)master.gain.setTargetAtTime(muted?0:.7,ctx.currentTime,.03);save();syncButton();}
-  syncButton();
-  return {ensure,toggle,tick,beep,ignition,impact,smash,nearMiss,boost,chime,alarm,blip,active,volume:()=>master?master.gain.value:0,engine:()=>engine?{hz:engine.f.frequency.value,gain:engine.g.gain.value}:null,get muted(){return muted;}};
+  syncButton();syncEngineSlider();
+  return {ensure,toggle,tick,beep,ignition,impact,smash,nearMiss,boost,chime,alarm,blip,setMode,launch,active,volume:()=>master?master.gain.value:0,engine:()=>thruster?{hz:thruster.rf.frequency.value,rumble:thruster.rg.gain.value,hissHz:thruster.hf.frequency.value,hiss:thruster.hg.gain.value,crackle:thruster.crLev.gain.value,level:thruster.level,swell:thruster.swell,slider:enginePref[mode],voice:mode==='voice'}:null,get muted(){return muted;}};
 })();
 
 /* ---------- game state ---------- */
@@ -1618,7 +1699,7 @@ function frame(){
 
   /* flight */
   if(st.phase!=='cruise'){
-    if(st.thrust>.05){if(st.phase==='pad'){st.phase='launch';title.uniforms.uX.value=.001;sfx.ignition();}st.speed+=(st.thrust*9-st.speed*.22)*dt;}
+    if(st.thrust>.05){if(st.phase==='pad'){st.phase='launch';title.uniforms.uX.value=.001;sfx.launch();sfx.ignition();}st.speed+=(st.thrust*9-st.speed*.22)*dt;}
     else st.speed=Math.max(0,st.speed-5*dt);
     st.phi=Math.PI/2*(1-THREE.MathUtils.smoothstep(st.alt,3,30));
     if(st.alt>=30){st.phase='cruise';st.speed=Math.min(40,Math.max(14,st.speed));st.orbitAt=performance.now();toast('Orbit reached · 420 km');}
@@ -1757,7 +1838,7 @@ function frame(){
     $('note').textContent=vision&&vision.present?'Hands':mic?mic.note:'Keys';
     if(mic){const level=Math.min(1,mic.th/1.3);$('micbar').style.transform=`scaleY(${level})`;$('miclevel').setAttribute('aria-valuenow',Math.round(level*100));}
   }
-  sfx.tick(st.thrust,fast,close,playMode==='voice',st.critical);
+  sfx.tick(plume.material.uniforms.uThrust.value,st.thrust,fast,close,playMode==='voice',st.critical,dt);
   if(hiQ)composer.render();else renderer.render(scene,camera);
 }
 function onResize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);composer.setSize(innerWidth,innerHeight);composer.setPixelRatio(PR);}

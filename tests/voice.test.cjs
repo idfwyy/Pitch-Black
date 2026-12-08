@@ -57,7 +57,7 @@ const PRELUDE = [
   'const viewHalf=()=>[10,globalThis.__halfHeight];',
   'const title={uniforms:{uX:{value:0}}};',
   'const performance={now:globalThis.__now};',
-  'const sfx={ensure(){},toggle(){},tick(){},beep(){},ignition(){},impact(){},smash(){},nearMiss(){},boost(){},chime(){},alarm(){},blip(){},active:()=>globalThis.__sfxLoud};',
+  'const sfx={ensure(){},toggle(){},tick(){},beep(){},ignition(){},impact(){},smash(){},nearMiss(){},boost(){},chime(){},alarm(){},blip(){},setMode(){},launch(){},active:()=>globalThis.__sfxLoud};',
   '',
 ].join('\n');
 
