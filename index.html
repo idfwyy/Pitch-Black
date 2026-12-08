@@ -46,6 +46,8 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-actio
 .sfxrow .snd{margin-top:0}
 .sfxrow .hint{color:var(--dim);font-size:9px;letter-spacing:.08em;max-width:112px}
 #voicehint[hidden]{display:none}
+.vdbg{left:50%;bottom:22px;transform:translateX(-50%);z-index:2;color:var(--acc);background:rgba(0,0,0,.62);border:1px solid rgba(255,122,26,.38);padding:4px 8px;font-size:9.5px;letter-spacing:.1em;white-space:nowrap;pointer-events:none}
+#visitordbg[hidden]{display:none}
 .eng{display:flex;align-items:center;gap:6px;pointer-events:auto;text-transform:uppercase}
 #engvol{width:96px;accent-color:var(--acc);cursor:pointer}
 #engpct{min-width:34px;text-align:right;color:var(--ink)}
@@ -102,6 +104,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-actio
 <div class="hud br"><div class="dim">Route</div><div class="route"><div class="ln"></div><div class="nd" style="left:0"></div><div class="nd" style="left:100%"></div><div class="me" id="me" style="left:0"></div></div><div><span class="dim">Earth</span> &nbsp;·&nbsp; <span id="next">Mars</span></div></div>
 <div id="gravfx"></div><div id="trk"></div>
 <div id="flash"></div><div id="heatv"></div><div class="lb2" id="lbt"></div><div class="lb2" id="lbb"></div><div id="cine"></div>
+<div id="visitordbg" class="hud vdbg" hidden></div>
 <div id="toast"></div>
 <div id="start" aria-labelledby="mode-title"><h1 id="mode-title">How would you like to play?</h1><button class="btn" id="micbtn"><strong>Voice</strong><span>Say START, then hum, sing or shout to fly</span></button><button class="btn" id="keybtn"><strong>Mouse + keyboard</strong><span>Hold space or mouse to thrust, arrows or mouse to steer</span></button><div id="modestatus" class="dim" role="status"></div><button class="btn" id="cambtn" hidden>Enable camera</button><div id="tip" class="dim" hidden>Tip: use headphones for the best voice control</div></div>
 <canvas id="c"></canvas>
@@ -1145,29 +1148,6 @@ function makeYippee(){
   return {g:finish(g),anim:t=>{const j=Math.abs(Math.sin(t*4.2));cat.position.y=j*1.6;cat.scale.y=j<.18?.88:1;cat.rotation.z=Math.sin(t*8.4)*.05;
     const pop=Math.max(0,(j-.75)/.25);yp.scale.setScalar(.6+pop*.5);yp.visible=j>.6;}};
 }
-function makePatrick(){
-  const g=new THREE.Group();
-  const body=drawnCloud(c=>{
-    c.fillStyle='#e990ad';c.strokeStyle='#b85f7f';c.lineWidth=3;
-    c.beginPath();c.moveTo(128,20);
-    c.bezierCurveTo(144,58,164,70,204,70);c.bezierCurveTo(174,96,170,116,208,150);
-    c.bezierCurveTo(170,156,160,184,160,226);c.bezierCurveTo(142,206,114,206,96,226);
-    c.bezierCurveTo(96,184,86,156,48,150);c.bezierCurveTo(86,116,82,96,52,70);
-    c.bezierCurveTo(92,70,112,58,128,20);c.closePath();c.fill();c.stroke();
-    for(const [x,y,rx,ry,rot] of [[84,90,8,5,.6],[172,88,9,5,-.5],[76,132,6,10,.2],[182,138,7,9,-.1],[128,196,6,4]])E(c,'#cf7192',x,y,rx,ry,rot);
-    E(c,'#fff',108,96,14,18);E(c,'#fff',148,96,14,18);
-    E(c,'#1b1b1b',108,99,6,7);E(c,'#1b1b1b',148,99,6,7);
-    E(c,'#fff',106,96,2,2);E(c,'#fff',146,96,2,2);
-    c.strokeStyle='#7a3b50';c.lineWidth=4;c.beginPath();c.moveTo(92,76);c.lineTo(120,82);c.moveTo(164,76);c.lineTo(136,82);c.stroke();
-    E(c,'#b85f7f',128,116,3,2);
-    c.strokeStyle='#6a2a3a';c.lineWidth=3;c.beginPath();c.arc(128,124,18,.15,Math.PI-.15);c.stroke();
-    c.fillStyle='#66a94b';c.beginPath();c.moveTo(94,176);c.quadraticCurveTo(128,168,162,176);c.lineTo(158,194);c.quadraticCurveTo(128,202,98,194);c.closePath();c.fill();
-    for(const [x,y] of [[110,182],[128,180],[146,182]])E(c,'#8f5bb5',x,y,4,4);
-    c.strokeStyle='#b85f7f';c.lineWidth=2;c.beginPath();c.arc(128,158,4,0,TAU);c.stroke();
-  },{n:3600,bright:.5});
-  g.add(body);
-  return {g:finish(g),anim:t=>{g.rotation.z=Math.sin(t*1.9)*.035;g.scale.y=1.4+Math.sin(t*2.3)*.021;}};
-}
 function makeSpongeBob(){
   const g=new THREE.Group();
   const body=drawnCloud(c=>{
@@ -1195,23 +1175,47 @@ function makeSpongeBob(){
   return {g:finish(g),anim:t=>{g.rotation.z=Math.sin(t*2.2)*.025;body.rotation.y=Math.sin(t*1.7)*.05;}};
 }
 const CUSTOM=[
-  {id:'hare',name:'Hare munching cabbage',quip:'A hare. Munching cabbage. On a carrot rocket.',w:3,make:makeHare},
+  {id:'hare',sound:'patrick',name:'Hare munching cabbage',quip:'A hare. Munching cabbage. On a carrot rocket.',w:3,make:makeHare},
   {id:'pigeon',name:'Pigeon with lips',quip:'That pigeon just blew you a kiss.',w:3,make:makePigeon},
   {id:'yippee',name:'Yippee kitten',quip:'Yippee!',w:3,make:makeYippee},
-  {id:'patrick',name:'Patrick · starfish',quip:'Is mayonnaise an instrument?',w:3,make:makePatrick},
   {id:'spongebob',name:'SpongeBob · fry cook',quip:'Is this the Krusty Krab?',w:3,make:makeSpongeBob}];
 const funny=[...CUSTOM.map(c=>({...c,...c.make()})),...FUNNY.map(f=>({...f,w:1,g:emojiCloud(f)})).filter(f=>f.g)];
-const traffic={on:null,vel:new THREE.Vector3(),next:22,first:'hare',last:null};
+const traffic={on:null,vel:new THREE.Vector3(),next:22,first:'hare',last:null,testIndex:-1,debug:false};
 function pickFunny(){const pool=funny.filter(f=>f!==traffic.last);let r=Math.random()*pool.reduce((a,f)=>a+f.w,0);for(const f of pool){r-=f.w;if(r<=0)return f;}return pool[0];}
+function visitorSoundId(f){return f.sound||f.id;}
+function visitorScreen(f){
+  const p=f.g.position;
+  const v=tmp.copy(p).project(camera);const sx=(v.x*.5+.5)*innerWidth;
+  const half=f.make?4.9:3.7;
+  const a=tmp2.copy(p);a.x-=half;a.project(camera);const l=(a.x*.5+.5)*innerWidth;
+  a.copy(p);a.x+=half;a.project(camera);const r=(a.x*.5+.5)*innerWidth;
+  return {sx,l,r};
+}
+function setVisitorDebug(f,playedAt){
+  const el=$('visitordbg');if(!el)return;
+  if(!traffic.debug){el.hidden=true;el.textContent='';return;}
+  const id=visitorSoundId(f);
+  el.hidden=false;
+  el.textContent=`Visitor: ${f.id} · sound: ${sfx.visitorSource(id)} · played at ${playedAt==null?'—':'x='+Math.round(playedAt)+'px'}`;
+}
 function spawnFunny(force=false){
   if(st.phase!=='cruise'||!funny.length)return null;
-  if(traffic.on){if(!force)return null;traffic.on.g.visible=false;traffic.on=null;}
-  let f=traffic.first&&funny.find(q=>q.id===traffic.first);traffic.first=null;if(!f)f=pickFunny();
-  traffic.last=f;traffic.on=f;f.sounded=false;f.g.visible=true;
+  if(traffic.on&&!force)return null;
+  sfx.stopVisitor();
+  if(traffic.on){traffic.on.g.visible=false;traffic.on=null;}
+  let f;
+  if(force){
+    traffic.testIndex=(traffic.testIndex+1)%funny.length;
+    f=funny[traffic.testIndex];traffic.first=null;traffic.debug=true;
+  }else{
+    traffic.debug=false;f=traffic.first&&funny.find(q=>q.id===traffic.first);traffic.first=null;if(!f)f=pickFunny();
+  }
+  traffic.last=f;traffic.on=f;f.soundPlayed=false;f.seenAt=null;f.g.visible=true;
   const hw=viewHalf()[0];
   f.g.position.set(hw+14,st.y+(Math.random()<.5?-1:1)*rnd(4.5,7.5),rnd(-3,1.5));
   traffic.vel.set(-(14+rnd(0,7))-st.speed*.15,rnd(-.4,.4),0);
   f.g.rotation.set(0,0,0);f.g.scale.setScalar(f.make?1.4:1);
+  setVisitorDebug(f,null);
   toast(f.quip,2600);sfx.blip();return f;
 }
 
@@ -1463,7 +1467,8 @@ const sfx=(()=>{
   let ctx=null,master=null,comp=null,slowFilter=null,white=null,brown=null,pink=null,thruster=null,cine=null,gravitySound=null;
   let muted=false,lastAlarm=0,criticalOn=false,loudUntil=0,launchAt=0,mode='keyboard',pitch=1,slowAudio=false;
   let visitorLoudUntil=0,visitorCurrent=null;
-  const visitorQueue=[];
+  let decodeCtx=null,speechVoices=[],speechWarm=false;
+  try{const OC=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(OC)decodeCtx=new OC(1,1,44100);}catch(e){}
   try{muted=localStorage.getItem('pb.sfx.muted')==='1';}catch(e){}
   function readNum(key,fallback){try{const v=parseFloat(localStorage.getItem(key));if(Number.isFinite(v)&&v>=0&&v<=1)return v;}catch(e){}return fallback;}
   function readFlag(key,fallback){try{const v=localStorage.getItem(key);if(v==='1')return true;if(v==='0')return false;}catch(e){}return fallback;}
@@ -1472,6 +1477,30 @@ const sfx=(()=>{
   const now=()=>performance.now();
   const active=()=>now()<loudUntil||now()<visitorLoudUntil;
   const ready=()=>!!ctx&&!muted;
+  function loadSpeechVoices(){
+    const synth=window.speechSynthesis;if(!synth||!synth.getVoices)return;
+    const list=synth.getVoices();if(list&&list.length)speechVoices=list.slice();
+  }
+  function englishVoice(){
+    const synth=window.speechSynthesis;
+    const list=speechVoices.length?speechVoices:(synth&&synth.getVoices?synth.getVoices():[]);
+    return list.find(v=>/^en(-|_|$)/i.test(v.lang))||list[0]||null;
+  }
+  function warmSpeech(){
+    if(speechWarm)return;
+    const synth=window.speechSynthesis,Utter=window.SpeechSynthesisUtterance;
+    if(!synth||!Utter)return;
+    speechWarm=true;loadSpeechVoices();
+    try{
+      const u=new Utter('');u.volume=0;u.rate=1;u.pitch=1;
+      const voice=englishVoice();if(voice)u.voice=voice;
+      synth.speak(u);
+    }catch(e){}
+  }
+  if(window.speechSynthesis){
+    loadSpeechVoices();
+    if(speechSynthesis.addEventListener)speechSynthesis.addEventListener('voiceschanged',loadSpeechVoices);
+  }
   function syncButton(){const b=$('sndbtn');if(!b)return;b.textContent=muted?'Sound off':'Sound on';b.setAttribute('aria-pressed',String(!muted));}
   function save(){try{localStorage.setItem('pb.sfx.muted',muted?'1':'0');}catch(e){}}
   function noiseBuffer(kind){
@@ -1601,6 +1630,7 @@ const sfx=(()=>{
     return {osc,oscGain,noise,filter,noiseGain,gain};
   }
   function ensure(){
+    warmSpeech();
     if(ctx){if(ctx.state==='suspended')ctx.resume().catch(()=>{});return;}
     const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
     try{ctx=new AC();}catch(e){return;}
@@ -1693,10 +1723,8 @@ const sfx=(()=>{
     if(token.output){const out=token.output;setTimeout(()=>{try{out.disconnect();}catch(e){}},100);}
     if(visitorCurrent!==token)return;
     visitorCurrent=null;
-    if(visitorQueue.length&&visitorOn()&&!muted)startVisitor(visitorQueue.shift());
   }
   function stopVisitor(){
-    visitorQueue.length=0;
     const token=visitorCurrent;visitorCurrent=null;
     if(token){
       token.cancelled=true;
@@ -1708,10 +1736,9 @@ const sfx=(()=>{
     visitorLoudUntil=0;
   }
   function visitor(id,delay=0){
-    if(!id||!ctx||muted||!visitorOn())return;
-    const item={id:String(id),delay:Math.max(0,Number(delay)||0)};
-    if(visitorCurrent){visitorQueue.push(item);return;}
-    startVisitor(item);
+    if(!id||!ctx||muted||!visitorOn()||visitorCurrent)return false;
+    startVisitor({id:String(id),delay:Math.max(0,Number(delay)||0)});
+    return true;
   }
   function startVisitor(item){
     const token={id:item.id,delay:item.delay,cancelled:false,done:false,parts:0,doneParts:0,timers:[],audio:null,utter:null,output:ctx.createGain()};
@@ -1781,8 +1808,7 @@ const sfx=(()=>{
     u.pitch=Math.max(0,Math.min(2,voicePitch));
     u.rate=Math.max(.1,Math.min(2,rate));
     u.volume=.7;
-    const voices=synth.getVoices?synth.getVoices():[];
-    const voice=voices.find(v=>/^en(-|_|$)/i.test(v.lang))||voices[0];
+    const voice=englishVoice();
     if(voice)u.voice=voice;
     u.lang=voice?voice.lang:'en-US';
     token.utter=u;
@@ -1817,9 +1843,9 @@ const sfx=(()=>{
     }else if(id==='bathcat'){
       speechPart(token,'Do NOT look at me.',{pitch:1.5,delay:d});
     }else if(id==='duck'){
-      visitorTone(token,{type:'sine',f0:720,f1:1580,dur:.24,peak:.11,delay:d});
-      visitorTone(token,{type:'sine',f0:1580,f1:680,dur:.3,peak:.095,delay:d+.24});
-      audioPart(token,.55,delay);
+      visitorTone(token,{type:'sawtooth',f0:470,f1:320,dur:.12,peak:.14,delay:d,band:1100,q:4});
+      visitorTone(token,{type:'sawtooth',f0:460,f1:300,dur:.12,peak:.13,delay:d+.21,band:1100,q:4});
+      audioPart(token,.33,delay);
     }else if(id==='pizza'){
       speechPart(token,'Pizza delivery! Nobody ordered this?',{pitch:1.2,rate:1.2,delay:d});
     }else if(id==='patrick'){
@@ -1842,26 +1868,38 @@ const sfx=(()=>{
   }
   function toggleVoices(){visitorPref[mode]=!visitorPref[mode];saveVisitorPref();if(!visitorPref[mode])stopVisitor();syncVoiceButton();}
   function decodeVisitor(id,ab){
-    if(!ctx||visitorFiles[id])return;
-    ctx.decodeAudioData(ab.slice(0)).then(b=>{visitorFiles[id]=b;}).catch(()=>{});
+    if(visitorFiles[id])return Promise.resolve();
+    const ac=decodeCtx||ctx;
+    if(!ac)return Promise.resolve();
+    return ac.decodeAudioData(ab.slice(0)).then(b=>{visitorFiles[id]=b;}).catch(()=>{visitorSlots[id]=false;});
   }
   function decodePendingVisitors(){for(const id in visitorData)decodeVisitor(id,visitorData[id]);}
+  function visitorSource(id){return visitorSlots[id]?'file':'generated';}
+  function logVisitorTable(){
+    const rows=(typeof funny!=='undefined'?funny:[]).map(f=>{
+      const id=f.sound||f.id;
+      return {visitor:f.id,sound:id,source:visitorSlots[id]?'file sfx/'+id+'.mp3':'generated'};
+    });
+    try{console.log('Visitor sound mapping');if(console.table)console.table(rows);else console.log(rows);}catch(e){}
+  }
   function checkVisitorFiles(){
     fetch('sfx/manifest.json',{cache:'no-store'}).then(r=>r.ok?r.json():[]).then(list=>{
       const present=new Set(Array.isArray(list)?list:[]);
+      const jobs=[];
       for(const id of VISITOR_IDS){
         if(!present.has(id)){visitorSlots[id]=false;continue;}
         const url='sfx/'+id+'.mp3';
-        fetch(url,{method:'HEAD',cache:'no-store'}).then(r=>{
+        jobs.push(fetch(url,{method:'HEAD',cache:'no-store'}).then(r=>{
           visitorSlots[id]=r.ok;
           return r.ok?fetch(url,{cache:'no-store'}):null;
         }).then(r=>r&&r.ok?r.arrayBuffer():null).then(ab=>{
-          if(!ab)return;
+          if(!ab)return null;
           visitorData[id]=ab;
-          if(ctx)decodeVisitor(id,ab);
-        }).catch(()=>{visitorSlots[id]=false;});
+          return decodeVisitor(id,ab);
+        }).catch(()=>{visitorSlots[id]=false;}));
       }
-    }).catch(()=>{for(const id of VISITOR_IDS)visitorSlots[id]=false;});
+      return Promise.all(jobs);
+    }).catch(()=>{for(const id of VISITOR_IDS)visitorSlots[id]=false;}).then(()=>logVisitorTable());
   }
   function hasVisitorFile(id){return !!visitorFiles[id];}
   function syncEngineSlider(){const b=$('engvol'),p=$('engpct');if(!b)return;const v=Math.round(enginePref[mode]*100);b.value=v;if(p)p.textContent=v+'%';}
@@ -1875,7 +1913,7 @@ const sfx=(()=>{
   });
   function toggle(){muted=!muted;if(ctx)master.gain.setTargetAtTime(muted?0:.7,ctx.currentTime,.03);save();syncButton();if(muted)stopVisitor();}
   syncButton();syncEngineSlider();syncVoiceButton();checkVisitorFiles();
-  return {ensure,toggle,tick,beep,ignition,impact,smash,nearMiss,boost,chime,alarm,blip,setMode,launch,setSlow,gravity,visitor,toggleVoices,voicesEnabled:()=>visitorOn(),hasVisitorFile,visitorState:()=>({current:visitorCurrent?visitorCurrent.id:'',queue:visitorQueue.map(q=>q.id),history:visitorHistory.slice(),loud:now()<visitorLoudUntil,until:visitorLoudUntil,mode,enabled:visitorOn(),slots:{...visitorSlots},buffers:Object.keys(visitorFiles)}),active,volume:()=>master?master.gain.value:0,engine:()=>thruster?{hz:thruster.rf.frequency.value,rumble:thruster.rg.gain.value,hissHz:thruster.hf.frequency.value,hiss:thruster.hg.gain.value,crackle:thruster.crLev.gain.value,level:thruster.level,swell:thruster.swell,slider:enginePref[mode],voice:mode==='voice'}:null,slowState:()=>({on:slowAudio,pitch,filter:slowFilter?slowFilter.frequency.value:0}),gravityAudio:()=>gravitySound?{gain:gravitySound.gain.gain.value,hz:gravitySound.filter.frequency.value,osc:gravitySound.osc.frequency.value,detune:gravitySound.osc.detune.value}:null,get muted(){return muted;}};
+  return {ensure,toggle,tick,beep,ignition,impact,smash,nearMiss,boost,chime,alarm,blip,setMode,launch,setSlow,gravity,visitor,toggleVoices,stopVisitor,visitorSource,voicesEnabled:()=>visitorOn(),hasVisitorFile,visitorState:()=>({current:visitorCurrent?visitorCurrent.id:'',history:visitorHistory.slice(),loud:now()<visitorLoudUntil,until:visitorLoudUntil,mode,enabled:visitorOn(),slots:{...visitorSlots},buffers:Object.keys(visitorFiles)}),active,volume:()=>master?master.gain.value:0,engine:()=>thruster?{hz:thruster.rf.frequency.value,rumble:thruster.rg.gain.value,hissHz:thruster.hf.frequency.value,hiss:thruster.hg.gain.value,crackle:thruster.crLev.gain.value,level:thruster.level,swell:thruster.swell,slider:enginePref[mode],voice:mode==='voice'}:null,slowState:()=>({on:slowAudio,pitch,filter:slowFilter?slowFilter.frequency.value:0}),gravityAudio:()=>gravitySound?{gain:gravitySound.gain.gain.value,hz:gravitySound.filter.frequency.value,osc:gravitySound.osc.frequency.value,detune:gravitySound.osc.detune.value}:null,get muted(){return muted;}};
 })();
 
 /* ---------- game state ---------- */
@@ -2100,16 +2138,20 @@ function frame(){
       const f=traffic.on,g=f.g;
       g.position.addScaledVector(traffic.vel,wdt);
       if(f.anim)f.anim(t,wdt);else{g.rotation.z=Math.sin(t*6)*.06;g.position.y+=Math.sin(t*9)*.6*wdt;}
-      if(!f.sounded&&g.position.x<=0&&f.id){
-        f.sounded=true;
+      const sc=visitorScreen(f);
+      if(f.seenAt==null&&sc.r>0&&sc.l<innerWidth)f.seenAt=nowMs;
+      if(!f.soundPlayed&&f.seenAt!=null&&nowMs-f.seenAt>=400&&sc.l>6&&sc.r<innerWidth-6){
+        f.soundPlayed=true;
         let delay=0;
-        if(f.id==='yippee'&&!sfx.hasVisitorFile('yippee')){
+        const soundId=visitorSoundId(f);
+        if(soundId==='yippee'&&!sfx.hasVisitorFile('yippee')){
           const phase=((t*4.2)%Math.PI+Math.PI)%Math.PI;
           delay=((Math.PI/2-phase+Math.PI)%Math.PI)/4.2/Math.max(.05,timeScale);
         }
-        sfx.visitor(f.id,delay*1000);
+        const played=sfx.visitor(soundId,delay*1000);
+        if(traffic.debug)setVisitorDebug(f,played?sc.sx:null);
       }
-      if(g.position.x<-hw-16){g.visible=false;traffic.on=null;traffic.next=rnd(20,34);}
+      if(g.position.x<-hw-16){g.visible=false;sfx.stopVisitor();traffic.on=null;traffic.next=rnd(20,34);}
     }
   }
 
