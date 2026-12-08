@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pitch Black</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -75,10 +77,10 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-actio
 #heatv{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:0;background:radial-gradient(ellipse at 50% 120%,rgba(255,110,20,.55),rgba(255,60,0,.12) 45%,transparent 70%)}
 #cam{position:fixed;left:24px;bottom:64px;width:176px;height:132px;border:1px solid rgba(239,231,216,.3);z-index:2;display:none;background:#000}
 #gest{position:fixed;left:24px;bottom:200px;z-index:2;display:none}
-#load{position:fixed;inset:0;display:grid;place-items:center;z-index:5;background:#000;color:var(--dim);transition:opacity .8s}
+#load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:16px;z-index:5;background:#000;color:var(--dim);transition:opacity .8s}
 @media (max-width:700px){.tc{display:none}.route{width:150px}.pm{display:none}}
 </style>
-<div id="load">Gathering particles…</div>
+<div id="load"><img src="favicon.svg" alt="" width="64" height="64">Gathering particles…</div>
 <div class="hud tl"><div class="t1">PITCH BLACK</div><div class="dim">Look test 0.2 · voice + body flight</div><div class="dim" id="pc">— points</div></div>
 <div class="hud tc">Scream to fly · pitch or hand height steers · 6-7 hands = turbo</div>
 <div class="hud tr">
