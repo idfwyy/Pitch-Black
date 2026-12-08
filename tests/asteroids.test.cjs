@@ -273,15 +273,15 @@ test('real spawnAsteroid caps visible aimed rocks at two and keeps every extra a
 });
 
 test('actual spawn scheduling produces about 35% fewer asteroids', () => {
-  const start = SOURCE.indexOf("if(st.phase==='cruise'){st.spawn-=");
+  const start = SOURCE.indexOf("if(st.phase==='cruise'&&!gravitySlowing()){st.spawn-=");
   const end = SOURCE.indexOf('let ti=', start);
   assert.ok(start >= 0 && end > start);
-  const schedule = new Function('st', 'dt', 'close', 'spawnAsteroid', 'rnd', SOURCE.slice(start, end));
+  const schedule = new Function('st', 'dt', 'close', 'spawnAsteroid', 'rnd', 'gravitySlowing', SOURCE.slice(start, end));
   const current = { phase: 'cruise', speed: 40, spawn: 1.45 };
   let fresh = 0, old = 0, oldTimer = 1.45;
   const spawn = () => { fresh++; };
   for (let i = 0; i < 10000; i++) {
-    schedule(current, 0.01, 0, spawn, () => 1.45);
+    schedule(current, 0.01, 0, spawn, () => 1.45, () => false);
     oldTimer -= 0.01 * (0.7 + 40 / 30);
     if (oldTimer <= 0) { old++;oldTimer = 1.45; }
   }

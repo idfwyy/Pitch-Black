@@ -32,7 +32,7 @@ const FRAME_SRC = sliceAfter(
   '/* input → thrust, steering, turbo */',
   'vel.set(Math.cos(st.phi)',
 );
-const POSE_SRC = sliceAfter('/* rocket pose */', 'rocket.position.set(0,st.y,0);');
+const POSE_SRC = sliceAfter('/* rocket pose */', 'rocket.position.set(gravity.shakeX*.25,st.y+gravity.pull+gravity.shakeY*.35,0);');
 const REPAIR_SRC = 'function repair(src)' + sliceAfter('function repair(src)', 'function damageRocket');
 
 const PRELUDE = [
@@ -57,7 +57,8 @@ const PRELUDE = [
   'const viewHalf=()=>[10,globalThis.__halfHeight];',
   'const title={uniforms:{uX:{value:0}}};',
   'const performance={now:globalThis.__now};',
-  'const sfx={ensure(){},toggle(){},tick(){},beep(){},ignition(){},impact(){},smash(){},nearMiss(){},boost(){},chime(){},alarm(){},blip(){},setMode(){},launch(){},active:()=>globalThis.__sfxLoud};',
+  'const sfx={ensure(){},toggle(){},tick(){},beep(){},ignition(){},impact(){},smash(){},nearMiss(){},boost(){},chime(){},alarm(){},blip(){},setMode(){},launch(){},setSlow(){},gravity(){},active:()=>globalThis.__sfxLoud};',
+  'const gravity={shakeX:0,shakeY:0,pull:0,tilt:0};',
   '',
 ].join('\n');
 
@@ -83,6 +84,7 @@ globalThis.__api = {
   setPtr(v){ptr=v;},
   get keys(){return keys;},
   step(dt,t){
+    const wdt=dt;
 `;
 
 const EXPORTS_TAIL = `

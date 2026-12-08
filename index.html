@@ -45,6 +45,9 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-actio
 .eng{display:flex;align-items:center;gap:6px;pointer-events:auto;text-transform:uppercase}
 #engvol{width:96px;accent-color:var(--acc);cursor:pointer}
 #engpct{min-width:34px;text-align:right;color:var(--ink)}
+#gravfx{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:0;will-change:opacity;background:radial-gradient(ellipse at center,transparent 28%,rgba(0,0,0,.52) 100%),radial-gradient(ellipse at center,transparent 44%,var(--gtint,rgba(255,122,26,.28)) 100%)}
+#gravrow[hidden],#gravmeter[hidden]{display:none}
+#gravbody{color:var(--ink)}
 #trk{position:fixed;inset:0;pointer-events:none;z-index:1}
 .k{position:absolute;left:0;top:0;width:40px;height:40px;will-change:transform;display:none}
 .k b{position:absolute;width:7px;height:7px;border-color:rgba(239,231,216,.7);border-style:solid}
@@ -80,6 +83,8 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-actio
 <div class="hud tc">Scream to fly · pitch or hand height steers · 6-7 hands = turbo</div>
 <div class="hud tr">
   <div class="row"><span class="dim">Stage</span><span id="stage">On pad</span></div>
+  <div class="row" id="gravrow" hidden><span class="dim">Gravity well ·</span><span id="gravbody"></span></div>
+  <div class="bar" id="gravmeter" hidden><i id="gravbar" style="width:0%"></i></div>
   <div class="row"><span class="dim" id="dl">Altitude</span><span id="dist">0 km</span></div>
   <div class="row"><span class="dim">Speed</span><span id="spd">0.0 km/s</span></div>
   <div class="row"><span class="dim">Hull</span><span id="hull">100%</span></div>
@@ -91,7 +96,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-actio
 <div class="hud bl dim">R repair · T turbo · C camera · Q quality · N sound<br><span id="micst">Choose a play mode</span><div id="heard" hidden></div><div class="sfxrow"><button class="btn snd" id="sndbtn" type="button" aria-pressed="true">Sound on</button><label class="eng" for="engvol">Engine <input id="engvol" type="range" min="0" max="100" step="1" value="70" aria-label="Engine sound"><span id="engpct">70%</span></label></div></div>
 <canvas id="cam" width="176" height="132"></canvas><div id="gest" class="dim"></div>
 <div class="hud br"><div class="dim">Route</div><div class="route"><div class="ln"></div><div class="nd" style="left:0"></div><div class="nd" style="left:100%"></div><div class="me" id="me" style="left:0"></div></div><div><span class="dim">Earth</span> &nbsp;·&nbsp; <span id="next">Mars</span></div></div>
-<div id="trk"></div>
+<div id="gravfx"></div><div id="trk"></div>
 <div id="flash"></div><div id="heatv"></div><div class="lb2" id="lbt"></div><div class="lb2" id="lbb"></div><div id="cine"></div>
 <div id="toast"></div>
 <div id="start" aria-labelledby="mode-title"><h1 id="mode-title">How would you like to play?</h1><button class="btn" id="micbtn"><strong>Voice</strong><span>Say START, then hum, sing or shout to fly</span></button><button class="btn" id="keybtn"><strong>Mouse + keyboard</strong><span>Hold space or mouse to thrust, arrows or mouse to steer</span></button><div id="modestatus" class="dim" role="status"></div><button class="btn" id="cambtn" hidden>Enable camera</button><div id="tip" class="dim" hidden>Tip: use headphones for the best voice control</div></div>
@@ -1100,7 +1105,7 @@ function makeHare(){
   },{n:3600});
   const leaf=drawnCloud(c=>{E(c,'#6ccf4a',82,104,16,12,.4);c.strokeStyle='#b8f59c';c.lineWidth=2;c.beginPath();c.moveTo(70,110);c.lineTo(94,98);c.stroke();},{n:700,bright:.55});
   const lp=pivot(leaf,90,100);g.add(body,lp);
-  return {g:finish(g),anim:t=>{lp.rotation.z=Math.sin(t*13)*.18;body.rotation.z=Math.sin(t*6.5)*.02;g.position.y+=Math.sin(t*2)*.006;}};
+  return {g:finish(g),anim:(t,dt)=>{lp.rotation.z=Math.sin(t*13)*.18;body.rotation.z=Math.sin(t*6.5)*.02;g.position.y+=Math.sin(t*2)*.36*dt;}};
 }
 function makePigeon(){
   const g=new THREE.Group();
@@ -1387,8 +1392,8 @@ let toastT=0;function toast(t,ms=2200){const el=$('toast');el.textContent=t;el.s
 let shake=0,flash=0;
 /* ---------- synthesized sound effects ---------- */
 const sfx=(()=>{
-  let ctx=null,master=null,comp=null,white=null,brown=null,pink=null,thruster=null,cine=null;
-  let muted=false,lastAlarm=0,criticalOn=false,loudUntil=0,launchAt=0,mode='keyboard';
+  let ctx=null,master=null,comp=null,slowFilter=null,white=null,brown=null,pink=null,thruster=null,cine=null,gravitySound=null;
+  let muted=false,lastAlarm=0,criticalOn=false,loudUntil=0,launchAt=0,mode='keyboard',pitch=1,slowAudio=false;
   try{muted=localStorage.getItem('pb.sfx.muted')==='1';}catch(e){}
   function readNum(key,fallback){try{const v=parseFloat(localStorage.getItem(key));if(Number.isFinite(v)&&v>=0&&v<=1)return v;}catch(e){}return fallback;}
   const enginePref={keyboard:readNum('pb.sfx.engine.kb',.7),voice:readNum('pb.sfx.engine.voice',.35)};
@@ -1414,12 +1419,12 @@ const sfx=(()=>{
   }
   function osc(type,f0,f1,t0,dur,peak){
     const o=ctx.createOscillator(),g=ctx.createGain();o.type=type;
-    o.frequency.setValueAtTime(Math.max(1,f0),t0);
-    if(f1!==f0)o.frequency.exponentialRampToValueAtTime(Math.max(1,f1),t0+dur*.8);
+    o.frequency.setValueAtTime(Math.max(1,f0*pitch),t0);
+    if(f1!==f0)o.frequency.exponentialRampToValueAtTime(Math.max(1,f1*pitch),t0+dur*.8);
     envelope(g,t0,peak,dur);o.connect(g).connect(master);o.start(t0);o.stop(t0+dur+.03);
   }
   function noise(t0,dur,peak,{f0=1000,f1=f0,type='lowpass',q=.8,pan=0,offset=0}={}){
-    const src=ctx.createBufferSource();src.buffer=white;
+    const src=ctx.createBufferSource();src.buffer=white;src.playbackRate.value=pitch;
     const f=ctx.createBiquadFilter();f.type=type;f.Q.value=q;
     f.frequency.setValueAtTime(Math.max(20,f0),t0);
     if(f1!==f0)f.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t0+dur*.9);
@@ -1503,7 +1508,7 @@ const sfx=(()=>{
     let crPanOsc=null,crPanDepth=null;
     if(crPan){crPanOsc=ctx.createOscillator();crPanOsc.type='sine';crPanOsc.frequency.value=.07;
       crPanDepth=ctx.createGain();crPanDepth.gain.value=.3;crPanOsc.connect(crPanDepth).connect(crPan.pan);crPanOsc.start();}
-    return {rf,rg,hf,hg,hp,crEnv,crLev,crPan,flicker,flickerDepth,jitter,jitterDepth,panOsc,panDepth,crPanOsc,crPanDepth,nextCrackle:0,nextFlicker:0,nextJitter:0,level:0,swell:0};
+    return {rb,hs,cs,rf,rg,hf,hg,hp,crEnv,crLev,crPan,flicker,flickerDepth,jitter,jitterDepth,panOsc,panDepth,crPanOsc,crPanDepth,nextCrackle:0,nextFlicker:0,nextJitter:0,level:0,swell:0};
   }
   function startCine(){
     const src=ctx.createBufferSource();src.buffer=brown;src.loop=true;
@@ -1512,6 +1517,17 @@ const sfx=(()=>{
     src.connect(f).connect(g).connect(master);src.start();
     return {src,f,g};
   }
+  function buildGravitySound(){
+    const osc=ctx.createOscillator();osc.type='sine';osc.frequency.value=38;
+    const oscGain=ctx.createGain();oscGain.gain.value=.65;
+    const noise=ctx.createBufferSource();noise.buffer=brown;noise.loop=true;
+    const filter=ctx.createBiquadFilter();filter.type='lowpass';filter.frequency.value=90;filter.Q.value=.6;
+    const noiseGain=ctx.createGain();noiseGain.gain.value=.35;
+    const gain=ctx.createGain();gain.gain.value=0;
+    osc.connect(oscGain).connect(gain);noise.connect(filter).connect(noiseGain).connect(gain);gain.connect(master);
+    osc.start();noise.start();
+    return {osc,oscGain,noise,filter,noiseGain,gain};
+  }
   function ensure(){
     if(ctx){if(ctx.state==='suspended')ctx.resume().catch(()=>{});return;}
     const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
@@ -1519,9 +1535,10 @@ const sfx=(()=>{
     comp=ctx.createDynamicsCompressor();
     comp.threshold.value=-18;comp.knee.value=20;comp.ratio.value=4;comp.attack.value=.004;comp.release.value=.25;
     master=ctx.createGain();master.gain.value=muted?0:.7;
-    master.connect(comp);comp.connect(ctx.destination);
+    slowFilter=ctx.createBiquadFilter();slowFilter.type='lowpass';slowFilter.frequency.value=20000;slowFilter.Q.value=.5;
+    master.connect(slowFilter);slowFilter.connect(comp);comp.connect(ctx.destination);
     white=noiseBuffer('white');brown=noiseBuffer('brown');pink=noiseBuffer('pink');
-    thruster=buildThruster();cine=startCine();
+    thruster=buildThruster();cine=startCine();gravitySound=buildGravitySound();
     ctx.resume().catch(()=>{});
     syncButton();
   }
@@ -1563,6 +1580,26 @@ const sfx=(()=>{
     if(critical){if(!criticalOn){criticalOn=true;lastAlarm=0;}if(now()-lastAlarm>=2000){lastAlarm=now();alarm();}}else criticalOn=false;
   }
   function launch(){if(ctx)launchAt=now();}
+  function whoomp(){if(!ready())return;const t=ctx.currentTime+.01;
+    osc('sine',80,32,t,.5,.16);noise(t,.45,.09,{f0:500,f1:120,q:.7});
+  }
+  function setSlow(on){
+    if(!ctx||on===slowAudio)return;
+    slowAudio=on;
+    if(on)whoomp();
+    pitch=on?.6:1;
+    const t=ctx.currentTime,tau=on?.08:.12;
+    slowFilter.frequency.setTargetAtTime(on?600:20000,t,on?.06:.12);
+    for(const src of [thruster.rb,thruster.hs,thruster.cs,cine.src,gravitySound.noise])src.playbackRate.setTargetAtTime(pitch,t,tau);
+    gravitySound.osc.detune.setTargetAtTime(1200*Math.log2(pitch),t,tau);
+  }
+  function gravity(strength,voice){
+    if(!ctx||!gravitySound)return;
+    const t=ctx.currentTime,s=Math.max(0,Math.min(1.2,strength||0));
+    gravitySound.gain.gain.setTargetAtTime(s*(voice?.028:.06),t,.12);
+    gravitySound.filter.frequency.setTargetAtTime(voice?80:95,t,.15);
+    gravitySound.osc.frequency.setTargetAtTime(voice?32:38,t,.15);
+  }
   function syncEngineSlider(){const b=$('engvol'),p=$('engpct');if(!b)return;const v=Math.round(enginePref[mode]*100);b.value=v;if(p)p.textContent=v+'%';}
   function setMode(m){mode=m==='voice'?'voice':'keyboard';syncEngineSlider();}
   const engSlider=$('engvol');
@@ -1574,7 +1611,7 @@ const sfx=(()=>{
   });
   function toggle(){muted=!muted;if(ctx)master.gain.setTargetAtTime(muted?0:.7,ctx.currentTime,.03);save();syncButton();}
   syncButton();syncEngineSlider();
-  return {ensure,toggle,tick,beep,ignition,impact,smash,nearMiss,boost,chime,alarm,blip,setMode,launch,active,volume:()=>master?master.gain.value:0,engine:()=>thruster?{hz:thruster.rf.frequency.value,rumble:thruster.rg.gain.value,hissHz:thruster.hf.frequency.value,hiss:thruster.hg.gain.value,crackle:thruster.crLev.gain.value,level:thruster.level,swell:thruster.swell,slider:enginePref[mode],voice:mode==='voice'}:null,get muted(){return muted;}};
+  return {ensure,toggle,tick,beep,ignition,impact,smash,nearMiss,boost,chime,alarm,blip,setMode,launch,setSlow,gravity,active,volume:()=>master?master.gain.value:0,engine:()=>thruster?{hz:thruster.rf.frequency.value,rumble:thruster.rg.gain.value,hissHz:thruster.hf.frequency.value,hiss:thruster.hg.gain.value,crackle:thruster.crLev.gain.value,level:thruster.level,swell:thruster.swell,slider:enginePref[mode],voice:mode==='voice'}:null,slowState:()=>({on:slowAudio,pitch,filter:slowFilter?slowFilter.frequency.value:0}),gravityAudio:()=>gravitySound?{gain:gravitySound.gain.gain.value,hz:gravitySound.filter.frequency.value,osc:gravitySound.osc.frequency.value,detune:gravitySound.osc.detune.value}:null,get muted(){return muted;}};
 })();
 
 /* ---------- game state ---------- */
@@ -1648,6 +1685,50 @@ const requestedSeed=new URLSearchParams(location.search).get('seed');
 const encounterSeed=requestedSeed===null?(Math.random()*4294967296)>>>0:Number(requestedSeed)>>>0;
 const encounters=createEncounterQueue(encounterSeed,addEncounter,disposeEncounter);
 let encounterTintIndex=-1;
+const gravity={slowStart:0,lastAt:-1e9,body:null,strength:0,star:false,tint:[1,.5,.2],pull:0,tilt:0,shakeX:0,shakeY:0,mix:0,scale:1,slowAudio:false};
+const GRAVITY_PLANETS=new Set(['rocky','lava','ice','ocean','gas','ringed','twin','mars','jupiter','saturn','uranus','neptune']);
+function gravityEligible(e){return !!e.body&&(!!e.star||(GRAVITY_PLANETS.has(e.type)&&(e.type==='twin'||e.radius>=18)));}
+function gravityScale(now=performance.now()){
+  if(!gravity.slowStart)return 1;
+  const s=(now-gravity.slowStart)/1000;
+  if(s>=1){gravity.slowStart=0;return 1;}
+  if(s<0)return 1;
+  if(s<.15)return 1-.7*THREE.MathUtils.smoothstep(s,0,.15);
+  if(s<.85)return .3;
+  return .3+.7*THREE.MathUtils.smoothstep(s,.85,1);
+}
+function gravitySlowing(now=performance.now()){return gravity.slowStart>0&&now-gravity.slowStart<1000;}
+function triggerGravity(e,now){
+  gravity.slowStart=now;gravity.lastAt=now;gravity.body=e;gravity.star=!!e.star;gravity.tint=e.tint.slice();
+  if(typeof navigator.vibrate==='function')try{navigator.vibrate([60,40,60,40,180]);}catch(err){}
+}
+function updateGravity(now,rate){
+  let best=null,bestS=0;
+  for(const e of encounters.entries){
+    if(!gravityEligible(e))continue;
+    const x=e.at-st.travel;
+    if(!e.gravityChecked&&x<=0){
+      e.gravityChecked=true;
+      if(st.phase==='cruise'&&now-gravity.lastAt>=6000){e.gravityAt=now;triggerGravity(e,now);}
+    }
+    if(st.phase!=='cruise')continue;
+    let s=0;
+    if(x>0){const to=x/Math.max(1,rate);if(to<3)s=1-THREE.MathUtils.smoothstep(to,0,3);}
+    else if(e.gravityAt){const age=(now-e.gravityAt)/1000;if(age<2)s=1-THREE.MathUtils.smoothstep(age,0,2);}
+    if(s<=0)continue;
+    const size=e.star?1.15:Math.min(1.05,.7+e.radius/60),strength=Math.min(1.2,s*size);
+    if(strength>bestS){bestS=strength;best=e;}
+  }
+  gravity.strength=best?bestS:0;
+  if(best){
+    gravity.body=best;gravity.star=!!best.star;gravity.tint=best.tint;
+    const dy=best.body.g.position.y-st.y,radius=Math.max(10,best.radius),dir=Math.tanh(dy/radius),s=Math.min(1,bestS);
+    gravity.pull=dir*2.5*s;gravity.tilt=dir*.10472*s;
+    const sec=now*.001,amp=s*(best.star?.34:.22);
+    gravity.shakeX=amp*(Math.sin(sec*7.3)+.55*Math.sin(sec*11.7+1.3)+.3*Math.sin(sec*17.1+2.1));
+    gravity.shakeY=amp*(.8*Math.sin(sec*8.1+.7)+.5*Math.sin(sec*13.3+2.4)+.25*Math.sin(sec*19.7+4.2));
+  }else{gravity.pull=0;gravity.tilt=0;gravity.shakeX=0;gravity.shakeY=0;}
+}
 const dirSun=new THREE.Vector3();
 function placeTracker(T,pos,sz,label,cls=''){
   const v=tmp.copy(pos).project(camera);if(v.z>1)return false;const sx=(v.x*.5+.5)*innerWidth,sy=(-v.y*.5+.5)*innerHeight;
@@ -1656,7 +1737,12 @@ function placeTracker(T,pos,sz,label,cls=''){
 }
 function frame(){
   requestAnimationFrame(frame);
-  const dt=Math.min(clock.getDelta(),.05);common.uTime.value+=dt;const t=common.uTime.value;
+  const dt=Math.min(clock.getDelta(),.05),nowMs=performance.now();
+  const timeScale=gravityScale(nowMs),wdt=dt*timeScale;
+  gravity.scale=timeScale;gravity.mix=Math.max(0,Math.min(1,(1-timeScale)/.7));
+  const slowNow=gravitySlowing(nowMs);
+  if(slowNow!==gravity.slowAudio){gravity.slowAudio=slowNow;sfx.setSlow(slowNow);}
+  common.uTime.value+=wdt;const t=common.uTime.value;
   introT+=dt;title.uniforms.uG.value=Math.min(introT/3.2,1);
 
   /* input → thrust, steering, turbo */
@@ -1699,31 +1785,32 @@ function frame(){
 
   /* flight */
   if(st.phase!=='cruise'){
-    if(st.thrust>.05){if(st.phase==='pad'){st.phase='launch';title.uniforms.uX.value=.001;sfx.launch();sfx.ignition();}st.speed+=(st.thrust*9-st.speed*.22)*dt;}
-    else st.speed=Math.max(0,st.speed-5*dt);
+    if(st.thrust>.05){if(st.phase==='pad'){st.phase='launch';title.uniforms.uX.value=.001;sfx.launch();sfx.ignition();}st.speed+=(st.thrust*9-st.speed*.22)*wdt;}
+    else st.speed=Math.max(0,st.speed-5*wdt);
     st.phi=Math.PI/2*(1-THREE.MathUtils.smoothstep(st.alt,3,30));
     if(st.alt>=30){st.phase='cruise';st.speed=Math.min(40,Math.max(14,st.speed));st.orbitAt=performance.now();toast('Orbit reached · 420 km');}
   }else{
     const target=boost?70:turbo?62:powered?40:14;
-    st.speed=Math.max(14,st.speed+(target-st.speed)*Math.min(1,dt*(target>st.speed?(fast?2:.8):.35)));
+    st.speed=Math.max(14,st.speed+(target-st.speed)*Math.min(1,wdt*(target>st.speed?(fast?2:.8):.35)));
   }
   if(title.uniforms.uX.value>0)title.uniforms.uX.value=Math.min(1,title.uniforms.uX.value+dt*.5);
   vel.set(Math.cos(st.phi)*st.speed,Math.sin(st.phi)*st.speed,0);
-  earth.position.x-=vel.x*dt;earth.position.y-=vel.y*dt;
-  if(st.phase==='cruise')earth.position.z-=st.speed*dt*.55;
+  earth.position.x-=vel.x*wdt;earth.position.y-=vel.y*wdt;
+  if(st.phase==='cruise')earth.position.z-=st.speed*wdt*.55;
   st.alt=Math.max(0,earth.position.length()-ER-HALF);
-  st.travel+=vel.x*dt*DEMO;
+  st.travel+=vel.x*wdt*DEMO;
   earth.visible=earth.position.x>-400;
-  earthSurf.rotation.y+=dt*.012;earthCloud.rotation.y+=dt*.018;
-  dust.material.uniforms.uOff.value.add(tmp.copy(vel).multiplyScalar(dt));dust.material.uniforms.uSpeed.value=st.speed;
+  earthSurf.rotation.y+=wdt*.012;earthCloud.rotation.y+=wdt*.018;
+  dust.material.uniforms.uOff.value.add(tmp.copy(vel).multiplyScalar(wdt));dust.material.uniforms.uSpeed.value=st.speed;
   sky.position.x=-st.travel*.015;
-  farDust.material.uniforms.uOff.value.add(tmp.copy(vel).multiplyScalar(dt));
-  streaks.material.uniforms.uOff.value.add(tmp.copy(vel).multiplyScalar(dt));streaks.material.uniforms.uSpeed.value=st.speed;streaks.material.uniforms.uLen.value=st.speed*.11*(fast?1.8:1);
-  for(const r of bgRocks){r.g.visible=st.phase==='cruise';if(!r.g.visible)continue;r.g.position.x-=vel.x*dt;r.g.position.y-=vel.y*dt;
-    r.g.rotation.x+=r.spin.x*dt;r.g.rotation.y+=r.spin.y*dt;if(r.g.position.x<-r.lim)placeRock(r,false);}
+  farDust.material.uniforms.uOff.value.add(tmp.copy(vel).multiplyScalar(wdt));
+  streaks.material.uniforms.uOff.value.add(tmp.copy(vel).multiplyScalar(wdt));streaks.material.uniforms.uSpeed.value=st.speed;streaks.material.uniforms.uLen.value=st.speed*.11*(fast?1.8:1);
+  for(const r of bgRocks){r.g.visible=st.phase==='cruise';if(!r.g.visible)continue;r.g.position.x-=vel.x*wdt;r.g.position.y-=vel.y*wdt;
+    r.g.rotation.x+=r.spin.x*wdt;r.g.rotation.y+=r.spin.y*wdt;if(r.g.position.x<-r.lim)placeRock(r,false);}
 
   /* streamed set pieces */
-  encounters.update(st.travel,t,dt,st.y);
+  encounters.update(st.travel,t,wdt,st.y);
+  updateGravity(nowMs,Math.max(1,Math.abs(vel.x)*DEMO));
   const activeStar=encounters.star,close=encounters.heat;
   st.heat=close;
   if(activeStar)dirSun.copy(activeStar.body.g.position).sub(rocket.position).normalize();else dirSun.copy(BASE_SUN);
@@ -1743,17 +1830,17 @@ function frame(){
 
   /* funny traffic */
   if(st.phase==='cruise'&&funny.length){
-    traffic.next-=dt;
+    traffic.next-=wdt;
     if(!traffic.on&&traffic.next<=0){let f=traffic.first&&funny.find(q=>q.id===traffic.first);traffic.first=null;if(!f)f=pickFunny();traffic.last=f;traffic.on=f;f.g.visible=true;
       f.g.position.set(hw+14,st.y+(Math.random()<.5?-1:1)*rnd(4.5,7.5),rnd(-3,1.5));traffic.vel.set(-(14+rnd(0,7))-st.speed*.15,rnd(-.4,.4),0);f.g.rotation.set(0,0,0);f.g.scale.setScalar(f.make?1.4:1);toast(f.quip,2600);sfx.blip();}
-    if(traffic.on){const g=traffic.on.g;g.position.addScaledVector(traffic.vel,dt);if(traffic.on.anim)traffic.on.anim(t);else{g.rotation.z=Math.sin(t*6)*.06;g.position.y+=Math.sin(t*9)*.01;}
+    if(traffic.on){const g=traffic.on.g;g.position.addScaledVector(traffic.vel,wdt);if(traffic.on.anim)traffic.on.anim(t,wdt);else{g.rotation.z=Math.sin(t*6)*.06;g.position.y+=Math.sin(t*9)*.6*wdt;}
       if(g.position.x<-hw-16){g.visible=false;traffic.on=null;traffic.next=rnd(20,34);}}
   }
 
   /* rocket pose */
   const prevY=st.y;st.y+=(st.ty-st.y)*Math.min(1,dt*4);const vy=(st.y-prevY)/Math.max(dt,1e-4);
-  rocket.position.set(0,st.y,0);
-  rocket.rotation.z=(st.phi-Math.PI/2)+(st.phase==='cruise'?THREE.MathUtils.clamp(vy*.025,-.35,.35):0);
+  rocket.position.set(gravity.shakeX*.25,st.y+gravity.pull+gravity.shakeY*.35,0);
+  rocket.rotation.z=(st.phi-Math.PI/2)+(st.phase==='cruise'?THREE.MathUtils.clamp(vy*.025,-.35,.35):0)+gravity.tilt;
   rocketInner.rotation.y=.55+Math.sin(t*.22)*.35;
   plume.material.uniforms.uThrust.value=engineFlame(fast);
   if(st.phase!=='pad'){rocket.position.x+=(Math.random()-.5)*.03*st.thrust;}
@@ -1764,24 +1851,27 @@ function frame(){
 
   /* camera */
   shake=Math.max(0,shake-dt*1.6);const shakeV=shake*shake;
-  const fov=45+(fast?9:0)+close*-4;camera.fov+=(fov-camera.fov)*Math.min(1,dt*2);camera.updateProjectionMatrix();
-  camera.position.set((Math.random()-.5)*shakeV*1.6,st.y*.35+(Math.random()-.5)*shakeV*1.6,34-close*6);
-  camera.lookAt(0,st.y*.35-close*2,0);camera.rotation.z+=Math.sin(t*.35)*.035*close;
+  const fov=45+(fast?9:0)+close*-4-5*gravity.mix;camera.fov+=(fov-camera.fov)*Math.min(1,dt*2);camera.updateProjectionMatrix();
+  camera.position.set((Math.random()-.5)*shakeV*1.6+gravity.shakeX*.8,st.y*.35+(Math.random()-.5)*shakeV*1.6+gravity.shakeY*.8,34-close*6);
+  camera.lookAt(0,st.y*.35-close*2+gravity.pull*.15,0);camera.rotation.z+=Math.sin(t*.35)*.035*close;
   flash=Math.max(0,flash-dt*2.5);$('flash').style.opacity=flash*.35;
+  const gfx=$('gravfx');gfx.style.opacity=(gravity.mix*.5).toFixed(3);
+  if(gravity.mix>.001&&gravity.body){const rgb=gravity.body.tint.map(v=>Math.round(v*255));gfx.style.setProperty('--gtint',`rgba(${rgb[0]},${rgb[1]},${rgb[2]},.32)`);}
 
   /* asteroids */
   rocket.updateMatrixWorld();
-  segA.set(0,-4.4,0).applyMatrix4(rocketPts.matrixWorld);segB.set(0,4.4,0).applyMatrix4(rocketPts.matrixWorld);
-  if(st.phase==='cruise'){st.spawn-=dt*(.7+st.speed/30)*(1-close*.8)*.65;if(st.spawn<=0){spawnAsteroid();st.spawn=rnd(.9,2.0);}}
+  const colRot=(st.phi-Math.PI/2)+(st.phase==='cruise'?THREE.MathUtils.clamp(vy*.025,-.35,.35):0);
+  segA.set(4.4*Math.sin(colRot),st.y-4.4*Math.cos(colRot),0);segB.set(-4.4*Math.sin(colRot),st.y+4.4*Math.cos(colRot),0);
+  if(st.phase==='cruise'&&!gravitySlowing()){st.spawn-=dt*(.7+st.speed/30)*(1-close*.8)*.65;if(st.spawn<=0){spawnAsteroid();st.spawn=rnd(.9,2.0);}}
   let ti=0;
   for(const a of asteroids){
     if(!a.g.visible)continue;
-    a.g.position.addScaledVector(a.vel,dt);a.g.rotation.x+=a.spin.x*dt*.6;a.g.rotation.y+=a.spin.y*dt*.6;
-    if(a.exp){a.t+=dt;if(a.t>2.8)a.g.visible=false;continue;}
+    a.g.position.addScaledVector(a.vel,wdt);a.g.rotation.x+=a.spin.x*wdt*.6;a.g.rotation.y+=a.spin.y*wdt*.6;
+    if(a.exp){a.t+=wdt;if(a.t>2.8)a.g.visible=false;continue;}
     const p=a.g.position;if(p.x<-hw-30){a.g.visible=false;a.alive=false;a.aimed=false;continue;}
     const ab=tmp.copy(segB).sub(segA);const u=THREE.MathUtils.clamp(tmp2.copy(p).sub(segA).dot(ab)/ab.lengthSq(),0,1);
     const closest=ab.multiplyScalar(u).add(segA);const dist=closest.distanceTo(p);
-    if(dist<a.s*1.05+.75){
+    if(!gravitySlowing()&&dist<a.s*1.05+.75){
       explode(a,tmp2.copy(p).sub(closest).normalize());
       if(turbo){toast('Smashed through',900);sfx.smash();continue;}
       damageRocket(closest);st.lastHit=t;
@@ -1817,13 +1907,22 @@ function frame(){
 
   /* moon power-up */
   if(!orb.on&&!orb.done&&st.travel>MOONX-140){orb.on=true;orb.g.visible=true;orb.g.position.set(hw+6,st.y+rnd(-4,4),0);orb.vel.set(-14-st.speed*.4,0,0);}
-  if(orb.on){orb.g.position.addScaledVector(orb.vel,dt);orb.g.rotation.y+=dt;orb.g.position.y+=Math.sin(t*2)*.02;
-    if(orb.g.position.distanceTo(rocket.position)<3){orb.on=false;orb.done=true;orb.g.visible=false;repair('Moon power');}
+  if(orb.on){orb.g.position.addScaledVector(orb.vel,wdt);orb.g.rotation.y+=wdt;orb.g.position.y+=Math.sin(t*2)*1.2*wdt;
+    if(Math.hypot(orb.g.position.x,orb.g.position.y-st.y,orb.g.position.z)<3){orb.on=false;orb.done=true;orb.g.visible=false;repair('Moon power');}
     else if(orb.g.position.x<-hw-8){orb.on=false;orb.g.visible=false;orb.done=true;toast('Missed the moon power');}}
 
   /* HUD (10 Hz) */
   hudT-=dt;if(hudT<=0){hudT=.1;
     $('stage').textContent=st.phase==='pad'?'On pad':st.phase==='launch'?'Ascent':close>.3?'Slingshot':boost?'Boost':turbo?'Turbo':'Cruise';
+    const gShow=gravity.strength>.01&&gravity.body&&st.phase==='cruise';
+    $('gravrow').hidden=!gShow;$('gravmeter').hidden=!gShow;
+    if(gShow){
+      const rgb=gravity.body.tint.map(v=>Math.round(v*255));
+      $('gravbody').textContent=gravity.body.name;
+      $('gravbody').style.color=`rgb(${rgb.join(',')})`;
+      $('gravbar').style.width=(Math.min(1,gravity.strength)*100).toFixed(1)+'%';
+      $('gravbar').style.background=`rgb(${rgb.join(',')})`;
+    }
     if(st.phase==='cruise'){$('dl').textContent='From Earth';$('dist').textContent=Math.round(420+Math.max(0,st.travel)*620).toLocaleString()+' km';}
     else $('dist').textContent=Math.round(st.alt*14)+' km';
     const hp=Math.round(st.hull);$('spd').textContent=(st.speed*.37).toFixed(1)+' km/s';$('hull').textContent=st.critical?'Critical':hp+'%';$('hullbar').style.width=hp+'%';
@@ -1838,6 +1937,7 @@ function frame(){
     $('note').textContent=vision&&vision.present?'Hands':mic?mic.note:'Keys';
     if(mic){const level=Math.min(1,mic.th/1.3);$('micbar').style.transform=`scaleY(${level})`;$('miclevel').setAttribute('aria-valuenow',Math.round(level*100));}
   }
+  sfx.gravity(gravity.strength,playMode==='voice');
   sfx.tick(plume.material.uniforms.uThrust.value,st.thrust,fast,close,playMode==='voice',st.critical,dt);
   if(hiQ)composer.render();else renderer.render(scene,camera);
 }
@@ -1845,7 +1945,7 @@ function onResize(){camera.aspect=innerWidth/innerHeight;camera.updateProjection
 addEventListener('resize',onResize);
 $('pc').textContent=totalPts.toLocaleString()+' points';
 $('load').style.opacity=0;setTimeout(()=>$('load').remove(),900);
-window.__pb={st,traffic,funny,asteroids,sfx,get shake(){return shake;},get encounters(){return encounters.snapshot();},get resources(){return {geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,programs:renderer.info.programs.length,points:totalPts};}};
+window.__pb={st,traffic,funny,asteroids,sfx,get fov(){return camera.fov;},get shake(){return shake;},get gravity(){return {strength:gravity.strength,name:gravity.body?.name||'',tint:gravity.tint,scale:gravity.scale,mix:gravity.mix,slow:gravity.slowAudio,slowStart:gravity.slowStart,lastAt:gravity.lastAt,pull:gravity.pull,tilt:gravity.tilt,shake:[gravity.shakeX,gravity.shakeY],queue:encounters.entries.map(e=>({index:e.index,type:e.type,name:e.name,radius:e.radius,star:!!e.star,at:e.at,checked:!!e.gravityChecked,gravityAt:e.gravityAt||0}))};},get encounters(){return encounters.snapshot();},get resources(){return {geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,programs:renderer.info.programs.length,points:totalPts};}};
 frame();
 }
 </script>
