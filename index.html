@@ -44,8 +44,6 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-actio
 .snd{padding:4px 8px;min-height:24px;font-size:9px;letter-spacing:.14em;margin-top:8px}
 .sfxrow{display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap}
 .sfxrow .snd{margin-top:0}
-.sfxrow .hint{color:var(--dim);font-size:9px;letter-spacing:.08em;max-width:112px}
-#voicehint[hidden]{display:none}
 .vdbg{left:50%;bottom:22px;transform:translateX(-50%);z-index:2;color:var(--acc);background:rgba(0,0,0,.62);border:1px solid rgba(255,122,26,.38);padding:4px 8px;font-size:9.5px;letter-spacing:.1em;white-space:nowrap;pointer-events:none}
 #visitordbg[hidden]{display:none}
 .eng{display:flex;align-items:center;gap:6px;pointer-events:auto;text-transform:uppercase}
@@ -99,14 +97,14 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-actio
   <div class="row"><span class="dim">Turbo</span><span id="turbo">Ready</span></div>
 </div>
 <div class="hud pm" id="pm"><div id="miclevel" role="meter" aria-label="Microphone level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><i id="micbar"></i></div><div class="ln"></div><div class="mk" id="mk" style="top:50%"></div><div class="lb dim" style="top:-18px">High</div><div class="lb dim" style="bottom:-18px">Low</div><div class="lb acc" id="note" style="top:50%">—</div></div>
-<div class="hud bl dim">R repair · T turbo · C camera · Q quality · N sound<br><span id="micst">Choose a play mode</span><div id="heard" hidden></div><div class="sfxrow"><button class="btn snd" id="sndbtn" type="button" aria-pressed="true">Sound on</button><button class="btn snd" id="voicesbtn" type="button" aria-pressed="true" aria-label="Character voices">Character voices on</button><span id="voicehint" class="hint" hidden>turn on with headphones</span><label class="eng" for="engvol">Engine <input id="engvol" type="range" min="0" max="100" step="1" value="70" aria-label="Engine sound"><span id="engpct">70%</span></label></div></div>
+<div class="hud bl dim">R repair · T turbo · C camera · Q quality · N sound<br><span id="micst">Choose a play mode</span><div id="heard" hidden></div><div class="sfxrow"><button class="btn snd" id="sndbtn" type="button" aria-pressed="true">Sound on</button><button class="btn snd" id="voicesbtn" type="button" aria-pressed="true" aria-label="Character voices">Character voices on</button><label class="eng" for="engvol">Engine <input id="engvol" type="range" min="0" max="100" step="1" value="70" aria-label="Engine sound"><span id="engpct">70%</span></label></div></div>
 <canvas id="cam" width="176" height="132"></canvas><div id="gest" class="dim"></div>
 <div class="hud br"><div class="dim">Route</div><div class="route"><div class="ln"></div><div class="nd" style="left:0"></div><div class="nd" style="left:100%"></div><div class="me" id="me" style="left:0"></div></div><div><span class="dim">Earth</span> &nbsp;·&nbsp; <span id="next">Mars</span></div></div>
 <div id="gravfx"></div><div id="trk"></div>
 <div id="flash"></div><div id="heatv"></div><div class="lb2" id="lbt"></div><div class="lb2" id="lbb"></div><div id="cine"></div>
 <div id="visitordbg" class="hud vdbg" hidden></div>
 <div id="toast"></div>
-<div id="start" aria-labelledby="mode-title"><h1 id="mode-title">How would you like to play?</h1><button class="btn" id="micbtn"><strong>Voice</strong><span>Say START, then hum, sing or shout to fly</span></button><button class="btn" id="keybtn"><strong>Mouse + keyboard</strong><span>Hold space or mouse to thrust, arrows or mouse to steer</span></button><div id="modestatus" class="dim" role="status"></div><button class="btn" id="cambtn" hidden>Enable camera</button><div id="tip" class="dim" hidden>Tip: use headphones for the best voice control</div></div>
+<div id="start" aria-labelledby="mode-title"><h1 id="mode-title">How would you like to play?</h1><button class="btn" id="micbtn"><strong>Voice</strong><span>Say START, then hum, sing or shout to fly</span></button><button class="btn" id="keybtn"><strong>Mouse + keyboard</strong><span>Hold space or mouse to thrust, arrows or mouse to steer</span></button><div id="modestatus" class="dim" role="status"></div><button class="btn" id="cambtn" hidden>Enable camera</button></div>
 <canvas id="c"></canvas>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
@@ -1210,7 +1208,7 @@ function spawnFunny(force=false){
   }else{
     traffic.debug=false;f=traffic.first&&funny.find(q=>q.id===traffic.first);traffic.first=null;if(!f)f=pickFunny();
   }
-  traffic.last=f;traffic.on=f;f.soundPlayed=false;f.seenAt=null;f.g.visible=true;
+  traffic.last=f;traffic.on=f;f.soundPlayed=false;f.g.visible=true;
   const hw=viewHalf()[0];
   f.g.position.set(hw+14,st.y+(Math.random()<.5?-1:1)*rnd(4.5,7.5),rnd(-3,1.5));
   traffic.vel.set(-(14+rnd(0,7))-st.speed*.15,rnd(-.4,.4),0);
@@ -1258,11 +1256,32 @@ function voiceFailure(message){
   $('start').style.display='flex';$('start').style.opacity=1;$('micbtn').disabled=false;
   $('modestatus').textContent=message;$('micst').textContent='Mic off · choose a play mode';toast(message,6000);
 }
-function showVoiceTip(){
-  let seen=false;try{seen=localStorage.getItem('pb.voice.tip')==='1';}catch(e){}
-  if(seen)return;
-  $('tip').hidden=false;
-  try{localStorage.setItem('pb.voice.tip','1');}catch(e){}
+async function requestMicStream(){
+  const audio={echoCancellation:true,noiseSuppression:true,autoGainControl:false};
+  try{return await navigator.mediaDevices.getUserMedia({audio});}
+  catch(e){
+    if(e&&(e.name==='OverconstrainedError'||e.name==='NotSupportedError'||e.name==='TypeError'))
+      return navigator.mediaDevices.getUserMedia({audio:true});
+    throw e;
+  }
+}
+async function measureNoiseFloor(m,ms){
+  const {an,buf,fr}=m,bins=fr.length,specSum=new Float64Array(bins);
+  let power=0,count=0;
+  const deadline=performance.now()+ms;
+  while(mic===m&&performance.now()<deadline){
+    await pause(50);
+    if(mic!==m)break;
+    an.getFloatTimeDomainData(buf);
+    let rms=0;for(let i=0;i<1024;i++)rms+=buf[i]*buf[i];rms=Math.sqrt(rms/1024);
+    power+=rms*rms;
+    an.getFloatFrequencyData(fr);
+    for(let i=0;i<bins;i++)specSum[i]+=Math.pow(10,fr[i]/20);
+    count++;
+  }
+  const spec=new Float32Array(bins);
+  if(count)for(let i=0;i<bins;i++)spec[i]=specSum[i]/count;
+  return {db:20*Math.log10(Math.sqrt(power/Math.max(1,count))+1e-8),spec,count};
 }
 async function enableMic(){
   if(playMode==='voice')return;
@@ -1270,15 +1289,25 @@ async function enableMic(){
   $('modestatus').textContent='Allow microphone access';st.armed=false;
   let stream;
   try{
-    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    stream=await requestMicStream();
     if(session!==micSession){stream.getTracks().forEach(track=>track.stop());return;}
     const resource=pendingMic={stream,ctx:null};
     const ctx=resource.ctx=new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();
     if(session!==micSession)return;
     const an=ctx.createAnalyser();an.fftSize=2048;ctx.createMediaStreamSource(stream).connect(an);
-    const m=mic={stream,ctx,an,buf:new Float32Array(2048),fr:new Float32Array(an.frequencyBinCount),diff:new Float32Array(1025),history:[],sorted:[],pending:null,low:110,high:880,v:.5,th:0,note:'—',samples:[]};
+    const m=mic={stream,ctx,an,buf:new Float32Array(2048),fr:new Float32Array(an.frequencyBinCount),diff:new Float32Array(1025),history:[],sorted:[],pending:null,low:110,high:880,v:.5,th:0,note:'—',samples:null,floorDb:null,floorSpec:null,above:0};
     pendingMic=null;
-    $('miclevel').hidden=false;$('micst').textContent='Hum your LOWEST note';
+    $('miclevel').hidden=false;
+    $('micst').textContent='Stay quiet…';
+    $('modestatus').textContent='Stay quiet · learning the engine sound · 1.5 s';toast('Stay quiet…',1500);
+    sfx.setCalibrating(true);
+    let floor;
+    try{floor=await measureNoiseFloor(m,1500);}
+    finally{sfx.setCalibrating(false);}
+    if(mic!==m)return;
+    m.floorDb=floor.db;m.floorSpec=floor.spec;
+    m.samples=[];
+    $('micst').textContent='Hum your LOWEST note';
     $('modestatus').textContent='Hum your LOWEST note · 2.5 s';toast('Hum your LOWEST note',2500);
     await pause(2500);if(mic!==m)return;
     const low=m.samples;m.samples=[];
@@ -1359,16 +1388,24 @@ function detectPitch(buf,sr,diff){
 function readMic(){
   const m=mic,{an,buf,fr,ctx}=m;an.getFloatTimeDomainData(buf);
   let rms=0;for(let i=0;i<1024;i++)rms+=buf[i]*buf[i];rms=Math.sqrt(rms/1024);
+  const above=m.floorDb==null?Infinity:20*Math.log10(rms+1e-8)-m.floorDb;
+  m.above=above;
+  if(rms<.012||above<6){m.th=0;m.note='—';m.history.length=0;m.pending=null;return;}
   m.th=Math.max(0,Math.min(1.3,(rms-.012)/.14));
-  if(rms<.012){m.note='—';m.history.length=0;m.pending=null;return;}
   const f=detectPitch(buf,ctx.sampleRate,m.diff);let hz=f;
   if(f){
     if(m.samples)m.samples.push(f);
     const n=Math.round(69+12*Math.log2(f/440));m.note=NOTES[(n%12+12)%12]+Math.floor(n/12-1);
   }else{
+    m.note='Roar';
+    if(above<10)return;
     an.getFloatFrequencyData(fr);let num=0,den=0;
-    for(let i=2;i<fr.length;i++){const power=Math.pow(10,fr[i]/10);num+=power*i*ctx.sampleRate/an.fftSize;den+=power;}
-    hz=num/(den||1);m.note='Roar';
+    for(let i=2;i<fr.length;i++){
+      let mag=Math.pow(10,fr[i]/20);
+      if(m.floorSpec)mag=Math.max(0,mag-m.floorSpec[i]);
+      const power=mag*mag;num+=power*i*ctx.sampleRate/an.fftSize;den+=power;
+    }
+    hz=num/(den||1);
   }
   if(hz<=0)return;
   const v=Math.max(0,Math.min(1,Math.log2(hz/m.low)/Math.log2(m.high/m.low)));
@@ -1442,13 +1479,14 @@ addEventListener('pointerup',()=>{ptr=null;});
 canvas.addEventListener('pointercancel',()=>{ptr=null;});
 canvas.addEventListener('lostpointercapture',()=>{ptr=null;});
 addEventListener('blur',()=>{for(const key in keys)keys[key]=false;ptr=null;});
-$('micbtn').onclick=()=>{sfx.ensure();sfx.setMode('voice');showVoiceTip();enableMic();};$('cambtn').onclick=()=>enableCam();
+$('micbtn').onclick=()=>{sfx.ensure();sfx.setMode('voice');enableMic();};$('cambtn').onclick=()=>enableCam();
 $('sndbtn').onclick=()=>sfx.toggle();$('voicesbtn').onclick=()=>sfx.toggleVoices();
 $('keybtn').onclick=()=>{
   sfx.ensure();sfx.setMode('keyboard');++micSession;cancelCountdown();stopListening();stopMic();playMode='keyboard';loudLaunch=false;
   $('micst').textContent='Mic off · mouse + keyboard mode';beginGame();
 };
 let started=false;
+let lastVoiceSteer=null;
 function beginGame(){
   if(started||!playMode)return;
   started=true;st.armed=playMode==='keyboard';$('start').style.display='none';
@@ -1465,18 +1503,26 @@ let shake=0,flash=0;
 /* ---------- synthesized sound effects ---------- */
 const sfx=(()=>{
   let ctx=null,master=null,comp=null,slowFilter=null,white=null,brown=null,pink=null,thruster=null,cine=null,gravitySound=null;
-  let muted=false,lastAlarm=0,criticalOn=false,loudUntil=0,launchAt=0,mode='keyboard',pitch=1,slowAudio=false;
+  let busAnalyser=null,busBuf=null,meterNext=0,lastHitLevel=null;
+  let muted=false,lastAlarm=0,criticalOn=false,loudUntil=0,launchAt=0,mode='keyboard',pitch=1,slowAudio=false,calibrating=false;
   let visitorLoudUntil=0,visitorCurrent=null;
   let decodeCtx=null,speechVoices=[],speechWarm=false;
   try{const OC=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(OC)decodeCtx=new OC(1,1,44100);}catch(e){}
   try{muted=localStorage.getItem('pb.sfx.muted')==='1';}catch(e){}
   function readNum(key,fallback){try{const v=parseFloat(localStorage.getItem(key));if(Number.isFinite(v)&&v>=0&&v<=1)return v;}catch(e){}return fallback;}
   function readFlag(key,fallback){try{const v=localStorage.getItem(key);if(v==='1')return true;if(v==='0')return false;}catch(e){}return fallback;}
-  const enginePref={keyboard:readNum('pb.sfx.engine.kb',.7),voice:readNum('pb.sfx.engine.voice',.35)};
-  const visitorPref={keyboard:readFlag('pb.sfx.voices.kb',true),voice:readFlag('pb.sfx.voices.voice',false)};
+  const enginePref={keyboard:readNum('pb.sfx.engine.kb',.7),voice:readNum('pb.sfx.engine.voice.v2',.7)};
+  const visitorPref={keyboard:readFlag('pb.sfx.voices.kb',true),voice:readFlag('pb.sfx.voices.voice.v2',true)};
   const now=()=>performance.now();
   const active=()=>now()<loudUntil||now()<visitorLoudUntil;
   const ready=()=>!!ctx&&!muted;
+  function busLevels(){
+    if(!busAnalyser||!busBuf)return {rms:-Infinity,peak:-Infinity};
+    busAnalyser.getFloatTimeDomainData(busBuf);
+    let sum=0,peak=0;
+    for(let i=0;i<busBuf.length;i++){const v=busBuf[i];sum+=v*v;const a=Math.abs(v);if(a>peak)peak=a;}
+    return {rms:20*Math.log10(Math.sqrt(sum/busBuf.length)+1e-8),peak:20*Math.log10(peak+1e-8)};
+  }
   function loadSpeechVoices(){
     const synth=window.speechSynthesis;if(!synth||!synth.getVoices)return;
     const list=synth.getVoices();if(list&&list.length)speechVoices=list.slice();
@@ -1547,6 +1593,7 @@ const sfx=(()=>{
     const t=ctx.currentTime+.01,scale=Math.min(1.2,size/2),level=big?scale:scale*.3;
     markLoud(big?1250:300);
     if(big){
+      const engineLevel=busLevels().rms;
       osc('sine',90,35,t,.85,.42*level);osc('triangle',88,36,t,.7,.13*level);
       noise(t,1.15,.28*level,{f0:3000,f1:200,q:.7});
       for(let i=0;i<14;i++){
@@ -1554,6 +1601,10 @@ const sfx=(()=>{
         noise(tt,.025+rnd(0,.04),rnd(.02,.07)*level,{f0:rnd(900,3600),f1:rnd(300,900),type:'bandpass',q:rnd(1,4),pan:rnd(-.7,.7),offset:rnd(0,2)});
       }
       [317,433,587].forEach((f,i)=>osc('sine',f*(1+(i-1)*.012),f*.98,t+.005,.32,.055*level));
+      setTimeout(()=>{
+        const hit=busLevels();lastHitLevel=hit;
+        console.log(`[audio] asteroid hit · RMS ${hit.rms.toFixed(1)} dBFS · peak ${hit.peak.toFixed(1)} dBFS · thruster ${engineLevel.toFixed(1)} dBFS · gap ${(engineLevel-hit.rms).toFixed(1)} dB vs hit RMS / ${(engineLevel-hit.peak).toFixed(1)} dB vs peak`);
+      },150);
     }else{
       osc('sine',78,58,t,.25,.3*level);
       noise(t,.2,.08*level,{f0:900,f1:250,q:.8});
@@ -1597,6 +1648,21 @@ const sfx=(()=>{
     const jitter=ctx.createOscillator();jitter.type='triangle';jitter.frequency.value=1;
     const jitterDepth=ctx.createGain();jitterDepth.gain.value=0;
     jitter.connect(jitterDepth).connect(hg.gain);jitter.start();
+    const rs=ctx.createBufferSource();rs.buffer=pink;rs.loop=true;
+    const rbp=ctx.createBiquadFilter();rbp.type='bandpass';rbp.frequency.value=300;rbp.Q.value=.8;
+    const rlp=ctx.createBiquadFilter();rlp.type='lowpass';rlp.frequency.value=1500;rlp.Q.value=.7;
+    const roarGain=ctx.createGain();roarGain.gain.value=0;
+    rs.connect(rbp).connect(rlp).connect(roarGain).connect(master);rs.start();
+    const tone1=ctx.createOscillator();tone1.type='sawtooth';tone1.frequency.value=110;tone1.detune.value=7;
+    const tone2=ctx.createOscillator();tone2.type='sawtooth';tone2.frequency.value=220;tone2.detune.value=-6;
+    const toneFilter=ctx.createBiquadFilter();toneFilter.type='lowpass';toneFilter.frequency.value=900;toneFilter.Q.value=.7;
+    const toneGain=ctx.createGain();toneGain.gain.value=0;
+    tone1.connect(toneFilter);tone2.connect(toneFilter);toneFilter.connect(toneGain).connect(master);
+    tone1.start();tone2.start();
+    const toneFlicker=ctx.createGain();toneFlicker.gain.value=0;
+    flicker.connect(toneFlicker).connect(toneGain.gain);
+    const toneJitter=ctx.createGain();toneJitter.gain.value=0;
+    jitter.connect(toneJitter).connect(toneGain.gain);
     let panOsc=null,panDepth=null;
     if(hp){panOsc=ctx.createOscillator();panOsc.type='sine';panOsc.frequency.value=.09;
       panDepth=ctx.createGain();panDepth.gain.value=.18;panOsc.connect(panDepth).connect(hp.pan);panOsc.start();}
@@ -1609,7 +1675,7 @@ const sfx=(()=>{
     let crPanOsc=null,crPanDepth=null;
     if(crPan){crPanOsc=ctx.createOscillator();crPanOsc.type='sine';crPanOsc.frequency.value=.07;
       crPanDepth=ctx.createGain();crPanDepth.gain.value=.3;crPanOsc.connect(crPanDepth).connect(crPan.pan);crPanOsc.start();}
-    return {rb,hs,cs,rf,rg,hf,hg,hp,crEnv,crLev,crPan,flicker,flickerDepth,jitter,jitterDepth,panOsc,panDepth,crPanOsc,crPanDepth,nextCrackle:0,nextFlicker:0,nextJitter:0,level:0,swell:0};
+    return {rb,hs,cs,rs,tone1,tone2,rf,rg,hf,hg,hp,roarGain,rbp,rlp,toneGain,toneFilter,toneFlicker,toneJitter,crEnv,crLev,crPan,flicker,flickerDepth,jitter,jitterDepth,panOsc,panDepth,crPanOsc,crPanDepth,nextCrackle:0,nextFlicker:0,nextJitter:0,level:0,swell:0};
   }
   function startCine(){
     const src=ctx.createBufferSource();src.buffer=brown;src.loop=true;
@@ -1637,8 +1703,10 @@ const sfx=(()=>{
     comp=ctx.createDynamicsCompressor();
     comp.threshold.value=-18;comp.knee.value=20;comp.ratio.value=4;comp.attack.value=.004;comp.release.value=.25;
     master=ctx.createGain();master.gain.value=muted?0:.7;
+    busAnalyser=ctx.createAnalyser();busAnalyser.fftSize=2048;busAnalyser.smoothingTimeConstant=.2;
+    busBuf=new Float32Array(busAnalyser.fftSize);
     slowFilter=ctx.createBiquadFilter();slowFilter.type='lowpass';slowFilter.frequency.value=20000;slowFilter.Q.value=.5;
-    master.connect(slowFilter);slowFilter.connect(comp);comp.connect(ctx.destination);
+    master.connect(busAnalyser);busAnalyser.connect(slowFilter);slowFilter.connect(comp);comp.connect(ctx.destination);
     white=noiseBuffer('white');brown=noiseBuffer('brown');pink=noiseBuffer('pink');
     thruster=buildThruster();cine=startCine();gravitySound=buildGravitySound();
     decodePendingVisitors();
@@ -1649,23 +1717,32 @@ const sfx=(()=>{
     if(!ctx)return;
     const t=ctx.currentTime;
     const src=critical?thrust:flame;
-    const drive=Math.max(0,Math.min(1.7,Number.isFinite(src)?src:(thrust||0)));
+    let drive=Math.max(0,Math.min(1.7,Number.isFinite(src)?src:(thrust||0)));
+    if(calibrating)drive=Math.max(drive,.55);
     const tau=critical?.012:.05;
     thruster.level+=(drive-thruster.level)*(1-Math.exp(-Math.max(.001,dt||.016)/tau));
     if(Math.abs(drive-thruster.level)<1e-4)thruster.level=drive;
-    const level=thruster.level,slider=enginePref[voice?'voice':'keyboard'],voiceMul=voice?.25:1;
+    const level=thruster.level,slider=enginePref[voice?'voice':'keyboard'];
     let swell=0;
     if(launchAt){const age=(now()-launchAt)/1000;if(age<2)swell=age/2;else if(age<3)swell=3-age;else launchAt=0;}
     thruster.swell=swell;
-    const hissCurve=Math.max(0,Math.min(1,(level-.25)/.75)),crackleCurve=Math.max(0,Math.min(1,(level-.35)/.65));
+    const hissCurve=Math.max(0,Math.min(1,(level-.1)/.9)),crackleCurve=Math.max(0,Math.min(1,(level-.35)/.65));
     const gainTau=critical?.01:.03;
     thruster.rg.gain.setTargetAtTime(Math.max(0,level)*.1*slider*(1+.9*swell),t,gainTau);
-    thruster.hg.gain.setTargetAtTime(hissCurve*.05*slider*voiceMul*(1+.7*swell),t,gainTau);
-    thruster.crLev.gain.setTargetAtTime(crackleCurve*.022*slider*voiceMul*(1+.4*swell),t,gainTau);
+    thruster.hg.gain.setTargetAtTime(hissCurve*.09*slider*(1+.7*swell),t,gainTau);
+    thruster.crLev.gain.setTargetAtTime(crackleCurve*.022*slider*(1+.4*swell),t,gainTau);
+    thruster.roarGain.gain.setTargetAtTime(hissCurve*.55*slider*(1+.7*swell),t,gainTau);
+    thruster.toneGain.gain.setTargetAtTime(hissCurve*.1*slider*(1+.7*swell),t,gainTau);
     thruster.rf.frequency.setTargetAtTime(voice?110:120,t,.12);
     thruster.hf.frequency.setTargetAtTime(fast?1200:700,t,.12);
-    thruster.flickerDepth.gain.setTargetAtTime(hissCurve*.05*slider*voiceMul*.32,t,.09);
-    thruster.jitterDepth.gain.setTargetAtTime(hissCurve*.05*slider*voiceMul*.1,t,.09);
+    thruster.flickerDepth.gain.setTargetAtTime(hissCurve*.09*slider*.32,t,.09);
+    thruster.jitterDepth.gain.setTargetAtTime(hissCurve*.09*slider*.1,t,.09);
+    thruster.toneFlicker.gain.setTargetAtTime(hissCurve*.1*slider*.4,t,.09);
+    thruster.toneJitter.gain.setTargetAtTime(hissCurve*.1*slider*.15,t,.09);
+    if(now()>meterNext){
+      meterNext=now()+1000;
+      if(level>.04){const b=busLevels();if(b.rms>-90)console.log(`[audio] thruster level ${level.toFixed(2)} · RMS ${b.rms.toFixed(1)} dBFS · peak ${b.peak.toFixed(1)} dBFS`);}
+    }
     if(now()>thruster.nextFlicker){thruster.nextFlicker=now()+180+Math.random()*220;thruster.flicker.frequency.setTargetAtTime(6+Math.random()*5,t,.05);}
     if(now()>thruster.nextJitter){thruster.nextJitter=now()+500+Math.random()*800;thruster.jitter.frequency.setTargetAtTime(.4+Math.random()*1.2,t,.1);}
     const norm=Math.max(0,Math.min(1,(Math.min(level,1)-.35)/.65)),rate=25*Math.pow(norm,1.6);
@@ -1693,7 +1770,7 @@ const sfx=(()=>{
     pitch=on?.6:1;
     const t=ctx.currentTime,tau=on?.08:.12;
     slowFilter.frequency.setTargetAtTime(on?600:20000,t,on?.06:.12);
-    for(const src of [thruster.rb,thruster.hs,thruster.cs,cine.src,gravitySound.noise])src.playbackRate.setTargetAtTime(pitch,t,tau);
+    for(const src of [thruster.rb,thruster.hs,thruster.cs,thruster.rs,cine.src,gravitySound.noise])src.playbackRate.setTargetAtTime(pitch,t,tau);
     gravitySound.osc.detune.setTargetAtTime(1200*Math.log2(pitch),t,tau);
   }
   function gravity(strength,voice){
@@ -1736,15 +1813,18 @@ const sfx=(()=>{
     visitorLoudUntil=0;
   }
   function visitor(id,delay=0){
-    if(!id||!ctx||muted||!visitorOn()||visitorCurrent)return false;
+    if(!id||!ctx||muted||!visitorOn())return false;
+    if(visitorCurrent)stopVisitor();
     startVisitor({id:String(id),delay:Math.max(0,Number(delay)||0)});
     return true;
   }
   function startVisitor(item){
     const token={id:item.id,delay:item.delay,cancelled:false,done:false,parts:0,doneParts:0,timers:[],audio:null,utter:null,output:ctx.createGain()};
-    token.output.gain.value=1;token.output.connect(master);visitorCurrent=token;
+    const file=!!visitorFiles[item.id];
+    token.output.gain.value=file?.55:3;
+    token.output.connect(master);visitorCurrent=token;
     visitorHistory.push({id:item.id,at:now()});if(visitorHistory.length>24)visitorHistory.shift();
-    if(visitorFiles[item.id])startVisitorFile(token,visitorFiles[item.id]);
+    if(file)startVisitorFile(token,visitorFiles[item.id]);
     else startVisitorGenerated(token,item.id,item.delay);
     if(token.parts===0)finishVisitor(token);
   }
@@ -1752,8 +1832,8 @@ const sfx=(()=>{
     const src=ctx.createBufferSource(),g=ctx.createGain();
     const t=ctx.currentTime+.02,dur=Math.min(3,Math.max(.05,buf.duration));
     src.buffer=buf;
-    g.gain.setValueAtTime(.85,t);
-    g.gain.setValueAtTime(.85,buf.duration>3?t+2.7:Math.max(t+.03,t+dur-.04));
+    g.gain.setValueAtTime(1,t);
+    g.gain.setValueAtTime(1,buf.duration>3?t+2.7:Math.max(t+.03,t+dur-.04));
     g.gain.exponentialRampToValueAtTime(.0001,t+dur);
     src.connect(g).connect(token.output);
     token.parts=1;markVisitor(dur*1000);
@@ -1807,7 +1887,7 @@ const sfx=(()=>{
     const u=new Utter(text);
     u.pitch=Math.max(0,Math.min(2,voicePitch));
     u.rate=Math.max(.1,Math.min(2,rate));
-    u.volume=.7;
+    u.volume=1;
     const voice=englishVoice();
     if(voice)u.voice=voice;
     u.lang=voice?voice.lang:'en-US';
@@ -1818,7 +1898,7 @@ const sfx=(()=>{
     const once=()=>{if(fired)return;fired=true;u.onend=null;u.onerror=null;done();};
     u.onend=once;u.onerror=once;
     token.timers.push(setTimeout(once,(delay+est+2.5)*1000));
-    const start=()=>{if(token.cancelled||token.done)return;try{synth.speak(u);}catch(e){once();}};
+    const start=()=>{if(token.cancelled||token.done)return;try{synth.cancel();synth.resume();synth.speak(u);}catch(e){once();}};
     if(delay>0)token.timers.push(setTimeout(start,delay*1000));else start();
     return true;
   }
@@ -1826,45 +1906,65 @@ const sfx=(()=>{
     const d=Math.max(0,delay)/1000;
     const base=ctx.currentTime+.02+d;
     if(id==='cow'){
-      visitorTone(token,{type:'sawtooth',f0:138,f1:96,dur:.9,peak:.13,delay:d,band:540,q:6});
+      visitorTone(token,{type:'sawtooth',f0:138,f1:96,dur:.9,peak:.3,delay:d,band:540,q:6});
       audioPart(token,.9,delay);
+      visitorTone(token,{type:'sawtooth',f0:150,f1:110,dur:.34,peak:.26,delay:d+.9,band:620,q:3});
+      audioPart(token,.34,(d+.9)*1000);
       speechPart(token,'Which way to Earth?',{pitch:.5,rate:.8,delay:d+.9});
     }else if(id==='goat'){
-      visitorTone(token,{type:'sawtooth',f0:330,f1:282,dur:.62,peak:.1,delay:d,band:920,q:3,vibrato:26,vibRate:18});
+      visitorTone(token,{type:'sawtooth',f0:330,f1:282,dur:.62,peak:.24,delay:d,band:920,q:3,vibrato:26,vibRate:18});
       audioPart(token,.62,delay);
+      visitorTone(token,{type:'sawtooth',f0:350,f1:300,dur:.3,peak:.22,delay:d+.62,band:950,q:3,vibrato:30,vibRate:20});
+      audioPart(token,.3,(d+.62)*1000);
       speechPart(token,"Move over, I'm late!",{pitch:1.6,rate:1.3,delay:d+.62});
     }else if(id==='pigeon'){
-      visitorNoise(token,base,.11,.11,{f0:1050,f1:320,type:'bandpass',q:1.5,pan:-.2});
-      visitorTone(token,{type:'sine',f0:360,f1:170,dur:.14,peak:.055,delay:d});
+      visitorNoise(token,base,.11,.26,{f0:1050,f1:320,type:'bandpass',q:1.5,pan:-.2});
+      visitorTone(token,{type:'sine',f0:360,f1:170,dur:.14,peak:.13,delay:d});
       audioPart(token,.18,delay);
+      visitorTone(token,{type:'sine',f0:380,f1:210,dur:.26,peak:.2,delay:d+.2});
+      audioPart(token,.26,(d+.2)*1000);
       speechPart(token,'Hey there, astronaut.',{pitch:.6,rate:.85,delay:d+.2});
     }else if(id==='grandma'){
+      visitorTone(token,{type:'triangle',f0:240,f1:190,dur:.55,peak:.3,delay:d,band:450,q:1.2});
+      visitorTone(token,{type:'sine',f0:170,f1:135,dur:.5,peak:.15,delay:d});
+      audioPart(token,.55,delay);
       speechPart(token,'Back in my day, we walked to space!',{pitch:1.3,rate:.9,delay:d});
     }else if(id==='bathcat'){
+      visitorNoise(token,base,.2,.24,{f0:1500,f1:600,type:'bandpass',q:1.2,pan:.15});
+      visitorTone(token,{type:'sine',f0:520,f1:210,dur:.32,peak:.2,delay:d});
+      audioPart(token,.32,delay);
       speechPart(token,'Do NOT look at me.',{pitch:1.5,delay:d});
     }else if(id==='duck'){
-      visitorTone(token,{type:'sawtooth',f0:470,f1:320,dur:.12,peak:.14,delay:d,band:1100,q:4});
-      visitorTone(token,{type:'sawtooth',f0:460,f1:300,dur:.12,peak:.13,delay:d+.21,band:1100,q:4});
+      visitorTone(token,{type:'sawtooth',f0:470,f1:320,dur:.12,peak:.32,delay:d,band:1100,q:4});
+      visitorTone(token,{type:'sawtooth',f0:460,f1:300,dur:.12,peak:.3,delay:d+.21,band:1100,q:4});
       audioPart(token,.33,delay);
     }else if(id==='pizza'){
+      visitorTone(token,{type:'sine',f0:880,f1:880,dur:.16,peak:.22,delay:d,band:1200,q:2});
+      visitorTone(token,{type:'sine',f0:660,f1:660,dur:.28,peak:.2,delay:d+.13,band:900,q:2});
+      audioPart(token,.41,delay);
       speechPart(token,'Pizza delivery! Nobody ordered this?',{pitch:1.2,rate:1.2,delay:d});
     }else if(id==='patrick'){
-      for(let i=0;i<7;i++)visitorNoise(token,base+i*.12,.055+rnd(0,.035),.06+rnd(0,.04),{f0:rnd(650,1700),f1:rnd(240,900),type:'bandpass',q:rnd(1,3),pan:rnd(-.35,.35)});
+      for(let i=0;i<7;i++)visitorNoise(token,base+i*.12,.055+rnd(0,.035),.14+rnd(0,.08),{f0:rnd(650,1700),f1:rnd(240,900),type:'bandpass',q:rnd(1,3),pan:rnd(-.35,.35)});
       audioPart(token,.86,delay);
     }else if(id==='yippee'){
+      visitorTone(token,{type:'sine',f0:1180,f1:1700,dur:.24,peak:.24,delay:d});
+      visitorTone(token,{type:'triangle',f0:1560,f1:1560,dur:.18,peak:.18,delay:d+.1});
+      audioPart(token,.3,delay);
       speechPart(token,'Yippee!',{pitch:2,rate:1.4,delay:d});
     }else if(id==='spongebob'){
+      for(let i=0;i<3;i++)visitorNoise(token,base+i*.09,.06,.16,{f0:rnd(700,1600),f1:rnd(350,800),type:'bandpass',q:rnd(1.5,3),pan:rnd(-.2,.2)});
+      visitorTone(token,{type:'square',f0:520,f1:390,dur:.22,peak:.16,delay:d,band:1100,q:2});
+      audioPart(token,.26,delay);
       speechPart(token,"I'm ready!",{pitch:1.5,rate:1.2,delay:d});
     }
   }
-  function saveVisitorPref(){try{localStorage.setItem(mode==='voice'?'pb.sfx.voices.voice':'pb.sfx.voices.kb',visitorPref[mode]?'1':'0');}catch(e){}}
+  function saveVisitorPref(){try{localStorage.setItem(mode==='voice'?'pb.sfx.voices.voice.v2':'pb.sfx.voices.kb',visitorPref[mode]?'1':'0');}catch(e){}}
   function syncVoiceButton(){
-    const b=$('voicesbtn'),h=$('voicehint');if(!b)return;
+    const b=$('voicesbtn');if(!b)return;
     const on=!!visitorPref[mode];
     b.textContent=on?'Character voices on':'Character voices off';
     b.setAttribute('aria-pressed',String(on));
-    b.title='Character voices. Voice mode defaults off; turn on with headphones.';
-    if(h)h.hidden=!(mode==='voice'&&!on);
+    b.title='Character voices';
   }
   function toggleVoices(){visitorPref[mode]=!visitorPref[mode];saveVisitorPref();if(!visitorPref[mode])stopVisitor();syncVoiceButton();}
   function decodeVisitor(id,ab){
@@ -1908,12 +2008,13 @@ const sfx=(()=>{
   if(engSlider)engSlider.addEventListener('input',e=>{
     let v=Number(e.target.value);if(!Number.isFinite(v))v=0;v=Math.max(0,Math.min(100,v))/100;
     enginePref[mode]=v;
-    try{localStorage.setItem(mode==='voice'?'pb.sfx.engine.voice':'pb.sfx.engine.kb',String(v));}catch(e){}
+    try{localStorage.setItem(mode==='voice'?'pb.sfx.engine.voice.v2':'pb.sfx.engine.kb',String(v));}catch(e){}
     syncEngineSlider();
   });
+  function setCalibrating(on){calibrating=!!on;}
   function toggle(){muted=!muted;if(ctx)master.gain.setTargetAtTime(muted?0:.7,ctx.currentTime,.03);save();syncButton();if(muted)stopVisitor();}
   syncButton();syncEngineSlider();syncVoiceButton();checkVisitorFiles();
-  return {ensure,toggle,tick,beep,ignition,impact,smash,nearMiss,boost,chime,alarm,blip,setMode,launch,setSlow,gravity,visitor,toggleVoices,stopVisitor,visitorSource,voicesEnabled:()=>visitorOn(),hasVisitorFile,visitorState:()=>({current:visitorCurrent?visitorCurrent.id:'',history:visitorHistory.slice(),loud:now()<visitorLoudUntil,until:visitorLoudUntil,mode,enabled:visitorOn(),slots:{...visitorSlots},buffers:Object.keys(visitorFiles)}),active,volume:()=>master?master.gain.value:0,engine:()=>thruster?{hz:thruster.rf.frequency.value,rumble:thruster.rg.gain.value,hissHz:thruster.hf.frequency.value,hiss:thruster.hg.gain.value,crackle:thruster.crLev.gain.value,level:thruster.level,swell:thruster.swell,slider:enginePref[mode],voice:mode==='voice'}:null,slowState:()=>({on:slowAudio,pitch,filter:slowFilter?slowFilter.frequency.value:0}),gravityAudio:()=>gravitySound?{gain:gravitySound.gain.gain.value,hz:gravitySound.filter.frequency.value,osc:gravitySound.osc.frequency.value,detune:gravitySound.osc.detune.value}:null,get muted(){return muted;}};
+  return {ensure,toggle,tick,beep,ignition,impact,smash,nearMiss,boost,chime,alarm,blip,setMode,launch,setSlow,gravity,visitor,toggleVoices,stopVisitor,visitorSource,voicesEnabled:()=>visitorOn(),hasVisitorFile,visitorState:()=>({current:visitorCurrent?visitorCurrent.id:'',history:visitorHistory.slice(),loud:now()<visitorLoudUntil,until:visitorLoudUntil,mode,enabled:visitorOn(),slots:{...visitorSlots},buffers:Object.keys(visitorFiles)}),active,setCalibrating,levels:()=>({...busLevels(),lastHit:lastHitLevel,engine:thruster?thruster.level:0}),volume:()=>master?master.gain.value:0,engine:()=>thruster?{hz:thruster.rf.frequency.value,rumble:thruster.rg.gain.value,hissHz:thruster.hf.frequency.value,hiss:thruster.hg.gain.value,roar:thruster.roarGain.gain.value,tone:thruster.toneGain.gain.value,crackle:thruster.crLev.gain.value,level:thruster.level,swell:thruster.swell,slider:enginePref[mode],voice:mode==='voice'}:null,slowState:()=>({on:slowAudio,pitch,filter:slowFilter?slowFilter.frequency.value:0}),gravityAudio:()=>gravitySound?{gain:gravitySound.gain.gain.value,hz:gravitySound.filter.frequency.value,osc:gravitySound.osc.frequency.value,detune:gravitySound.osc.detune.value}:null,get muted(){return muted;}};
 })();
 
 /* ---------- game state ---------- */
@@ -2048,8 +2149,17 @@ function frame(){
   introT+=dt;title.uniforms.uG.value=Math.min(introT/3.2,1);
 
   /* input → thrust, steering, turbo */
-  let thrust=0,steer=null;
-  if(mic){readMic();thrust=st.phase==='pad'&&(!st.armed||(loudLaunch&&mic.th<.45))?0:mic.th;if(thrust>0&&!sfx.active())steer=mic.v;}
+  let thrust=0,steer=null,micGated=false;
+  if(mic){
+    readMic();
+    micGated=sfx.active();
+    if(!micGated){
+      thrust=st.phase==='pad'&&(!st.armed||(loudLaunch&&mic.th<.45))?0:mic.th;
+      if(thrust>0){steer=mic.v;lastVoiceSteer=mic.v;}
+    }else{
+      thrust=st.thrust;steer=lastVoiceSteer;
+    }
+  }
   if(vision){readVision();vision.turbo-=dt;vision.go-=dt;if(vision.present){if(vision.lift||vision.go>0)thrust=Math.max(thrust,1);if(st.phase==='cruise')steer=vision.v;}
     if(vision.turbo>1.9&&st.turboCd<=0)st.turboReq=true;}
   if((playMode==='keyboard'||st.phase!=='pad')&&(keys.Space||ptr))thrust=Math.max(thrust,1);
@@ -2081,7 +2191,7 @@ function frame(){
     }
     if(keys.ArrowUp||keys.KeyW)st.ty+=26*dt;if(keys.ArrowDown||keys.KeyS)st.ty-=26*dt;
     if(ptr)st.ty=(.5-ptr.y/innerHeight)*2*lim;
-    if(st.thrust<.05&&!keySteer&&!ptr&&steer===null)st.ty-=2.5*dt;
+    if(st.thrust<.05&&!keySteer&&!ptr&&steer===null&&!micGated)st.ty-=2.5*dt;
     st.ty=THREE.MathUtils.clamp(st.ty,-lim,lim);
   }
 
@@ -2139,8 +2249,7 @@ function frame(){
       g.position.addScaledVector(traffic.vel,wdt);
       if(f.anim)f.anim(t,wdt);else{g.rotation.z=Math.sin(t*6)*.06;g.position.y+=Math.sin(t*9)*.6*wdt;}
       const sc=visitorScreen(f);
-      if(f.seenAt==null&&sc.r>0&&sc.l<innerWidth)f.seenAt=nowMs;
-      if(!f.soundPlayed&&f.seenAt!=null&&nowMs-f.seenAt>=400&&sc.l>6&&sc.r<innerWidth-6){
+      if(!f.soundPlayed&&sc.l<innerWidth&&sc.r>0){
         f.soundPlayed=true;
         let delay=0;
         const soundId=visitorSoundId(f);

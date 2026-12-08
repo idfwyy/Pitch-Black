@@ -57,7 +57,7 @@ const PRELUDE = [
   'const viewHalf=()=>[10,globalThis.__halfHeight];',
   'const title={uniforms:{uX:{value:0}}};',
   'const performance={now:globalThis.__now};',
-  'const sfx={ensure(){},toggle(){},tick(){},beep(){},ignition(){},impact(){},smash(){},nearMiss(){},boost(){},chime(){},alarm(){},blip(){},setMode(){},launch(){},setSlow(){},gravity(){},active:()=>globalThis.__sfxLoud};',
+  'const sfx={ensure(){},toggle(){},tick(){},beep(){},ignition(){},impact(){},smash(){},nearMiss(){},boost(){},chime(){},alarm(){},blip(){},setMode(){},launch(){},setSlow(){},gravity(){},setCalibrating(){},active:()=>globalThis.__sfxLoud};',
   'const gravity={shakeX:0,shakeY:0,pull:0,tilt:0};',
   '',
 ].join('\n');
@@ -423,6 +423,9 @@ async function runCalibration(harness, lowSignal, highSignal) {
   await flush();
   assert.ok(harness.mic, 'microphone should be open during calibration');
 
+  await harness.clock.advance(1500);
+  assert.equal(harness.mic.samples.length, 0, 'quiet engine step precedes the hum steps');
+
   for (let i = 0; i < 24; i++) {
     harness.setSignal(lowSignal(i));
     await harness.clock.advance(100);
@@ -505,6 +508,8 @@ test('calibration medians ignore silence and pitch outliers', async () => {
   );
   near(mic.low, 110, 1, 'calibrated low');
   near(mic.high, 880, 2, 'calibrated high');
+  assert.equal(mic.floorSpec.length, 1024, 'engine spectrum is stored per FFT bin');
+  assert.ok(Number.isFinite(mic.floorDb), 'engine loudness floor is stored');
   assert.equal(mic.samples, null);
   assert.equal(h.started, true, 'calibration should begin the game');
 });
@@ -571,6 +576,44 @@ test('a jump over 40% is rejected once, then accepted immediately if repeated', 
   near(mic.v, 0.2, 1e-6);
   h.readMic();
   near(mic.v, 0.2 + (0.55 - 0.2) * 0.35, 0.001, 'no timed confirmation delay');
+});
+
+test('game noise floor: +6 dB is sound, centroid steering needs +10 dB', () => {
+  const h = makeHarness();
+  const mic = h.makeMic({ history: [0.4], v: 0.4 });
+  mic.floorDb = -20;
+  h.setSignal({ freq: 440, amp: 0.14 });
+  h.readMic();
+  assert.equal(mic.th, 0, 'loudness below +6 dB is ignored');
+  assert.equal(mic.v, 0.4, 'steering is held');
+  assert.deepEqual(mic.history, []);
+
+  mic.floorDb = -28;
+  mic.history = [0.4];
+  h.setSignal({ noise: true, amp: 0.14 });
+  h.setSpectrum([{ bin: 10, db: -20 }, { bin: 20, db: -20 }]);
+  h.readMic();
+  assert.equal(mic.note, 'Roar');
+  assert.ok(mic.th > 0, '+8 dB still counts as sound');
+  assert.deepEqual(mic.history, [0.4], 'centroid fallback below +10 dB does not steer');
+
+  h.setSignal({ freq: 440, amp: 0.14 });
+  h.readMic();
+  assert.equal(mic.history.length, 2, 'clear pitched sounds steer at +8 dB');
+  assert.ok(mic.v > 0.4);
+});
+
+test('game spectrum is subtracted before the centroid', () => {
+  const h = makeHarness();
+  const mic = h.makeMic({ history: [0.4], v: 0.4 });
+  mic.floorDb = -60;
+  mic.floorSpec = new Float32Array(1024).fill(0.02);
+  h.setSignal({ amp: 0.3, noise: true, partials: [{ f: 131, a: 1 }, { f: 239, a: 1 }, { f: 421, a: 1 }] });
+  h.setSpectrum([{ bin: 10, db: -40 }, { bin: 20, db: -40 }]);
+  h.readMic();
+  assert.equal(mic.note, 'Roar');
+  assert.deepEqual(mic.history, [0.4], 'floor-only bins leave no centroid to steer with');
+  assert.equal(mic.v, 0.4);
 });
 
 test('missing both pitch and spectral energy holds the last value', () => {
